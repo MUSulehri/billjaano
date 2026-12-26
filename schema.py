@@ -36,7 +36,9 @@ class Bill(BaseModel):
     printed: PrintedCharges = Field(default_factory=PrintedCharges)
     arrears: Decimal = Decimal("0")
     total_payable: Optional[Decimal] = Field(None, description="Amount due within the due date")
+    previous_month: Optional[str] = Field(None, description="YYYY-MM of previous_units and previous_total")
     previous_units: Optional[int] = Field(None, ge=0)
     previous_total: Optional[Decimal] = None
     solar_net_metering: bool = False
+    duty_exempt: bool = Field(False, description="The bill shows the electricity duty rate as NA")
     pro_rata: bool = Field(False, description="Bill is marked pro-rata, so its rates or units may be blended")

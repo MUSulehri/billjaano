@@ -20,9 +20,12 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 ## State
 - Tests pass, including one real GEPCO bill (July 2025) with rates read off that bill.
   That bill blends 80% June and 20% July rates (pro-rata), so official July rates will not match it.
+- `tariffs/2025-06.yaml` reconciles one real FESCO bill (unprotected, duty NA). Protected homes, duty percent
+  and TV fee are null there, so those bills are referred. The surcharge SRO is still to be found.
 - `tariffs/2025-07.yaml` has official slabs, FCA and QTA; surcharge, duty, GST and TV fee need sources.
 - `tariffs/2026.yaml` is still all nulls; `tariffs/rules.md` is all TODO.
-- Photo extraction read every amount on one real bill correctly. Reply drafting has not been run on a real model.
+- Photo extraction read every amount on one real bill correctly. Reply drafting
+  has been tried on one bill, in English and Roman Urdu.
 - Not handled: K-Electric, solar, arrears, non-residential, lifeline, PDF input. Pro-rata
   bills are referred, but only if the bill is marked pro-rata or the agent sets `pro_rata`.
 

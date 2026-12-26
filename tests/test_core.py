@@ -1,11 +1,13 @@
 """The tariff here is MADE UP, with round numbers, to test the logic only."""
+import json
 from decimal import Decimal
 
 import pytest
 
-from calculator import TariffNotConfigured, calculate, load_tariff, tariff_for
+import explain
+from calculator import TariffNotConfigured, calculate, fill_protected, judge_protected, load_tariff, tariff_for
 from escalate import input_reasons, result_reasons
-from explain import unsupported_numbers
+from explain import RULES, unsupported_numbers, usable_rules
 from extract import parse_bill
 from schema import Bill
 
@@ -46,7 +48,7 @@ def test_slab_boundaries(units, energy):
 
 
 def test_units_beyond_protected_slabs_are_refused():
-    with pytest.raises(TariffNotConfigured):
+    with pytest.raises(TariffNotConfigured, match="Check the protected answer"):
         calculate(make_bill(units=201), FAKE)
 
 
@@ -119,6 +121,10 @@ def test_model_output_is_parsed():
     assert bill.units == 150 and bill.arrears == 0 and bill.pro_rata is False
 
 
+def test_model_does_not_decide_protected():
+    assert parse_bill('{"units": 339, "protected": true}').protected is None
+
+
 # Rates read off one real GEPCO bill for July 2025, with personal details left out.
 # They are for this test only, not an official tariff.
 JULY_2025 = {
@@ -149,8 +155,9 @@ def test_real_gepco_bill_uses_blended_rates():
     official = tariff_for("2025-07", "tariffs")
     july_rate = Decimal(official["slabs"]["unprotected"][3]["rate"])
     july_qta = Decimal(official["adjustments"]["2025-07"]["qta_rate"])
-    # June: 39.15 (derived, not yet read from an SRO) less the 1.71 subsidy; both QTAs ran in June.
-    assert june * Decimal("37.44") + july * july_rate == Decimal("37.55")
+    june_rate = Decimal(tariff_for("2025-06", "tariffs")["slabs"]["unprotected"][3]["rate"])
+    # Both quarterly adjustments ran in June.
+    assert june * june_rate + july * july_rate == Decimal("37.55")
     assert round(june * (july_qta + Decimal("-1.9004")) + july * july_qta, 4) == Decimal("-3.0741")
 
 
@@ -158,3 +165,117 @@ def test_july_2025_file_refuses_until_every_rate_is_sourced():
     bill = make_bill(billing_month="2025-07", protected=False, units=311)
     with pytest.raises(TariffNotConfigured, match="fc_surcharge_rate"):
         calculate(bill, tariff_for("2025-07", "tariffs"))
+
+
+def june_bill(**changes):
+    """Charges from one real FESCO bill for June 2025, with personal details left out."""
+    data = dict(company="FESCO", billing_month="2025-06", tariff_code="A-1a(01)", protected=False,
+                sanctioned_load_kw=1, previous_reading=7681, present_reading=8020, units=339,
+                fca_units=200, total_payable="14983", duty_exempt=True,
+                printed={"energy": "12692", "fixed": "200", "surcharge": "1094.97", "fca": "-118.98",
+                         "qta": "-1170.98", "duty": "0", "gst": "2307", "fca_taxes": "-21", "tv_fee": "0"})
+    data.update(changes)
+    return Bill(**data)
+
+
+def test_real_fesco_bill_reconciles_with_the_official_tariff_file():
+    bill = june_bill()
+    result = calculate(bill, tariff_for("2025-06", "tariffs"))
+    assert result["lines"]["fca"] == Decimal("-118.98")   # 200 * 0.9306 - 339 * 0.90
+    assert input_reasons(bill) == []
+    assert result_reasons(bill, result) == []
+
+
+@pytest.mark.parametrize("changes,missing", [
+    ({"duty_exempt": False}, "duty percent"),
+    ({"printed": {}}, "tv_fee"),
+    ({"protected": True, "units": 150}, "fc_surcharge_rate"),
+])
+def test_june_file_refuses_where_a_rate_is_not_sourced(changes, missing):
+    with pytest.raises(TariffNotConfigured, match=missing):
+        calculate(june_bill(**changes), tariff_for("2025-06", "tariffs"))
+
+
+def test_retained_adjustment_is_not_given_to_protected_homes():
+    tariff = {**FAKE, "adjustments": {"2000-02": {"fca_rate": 1, "retained_fca_rate": -2, "qta_rate": -1}}}
+    assert calculate(make_bill(), tariff)["lines"]["fca"] == Decimal("100.00")
+    assert calculate(make_bill(protected=False), tariff)["lines"]["fca"] == Decimal("-200.00")
+
+
+def test_duty_exempt_bill_pays_no_duty():
+    lines = calculate(make_bill(duty_exempt=True), FAKE)["lines"]
+    assert lines["duty"] == 0 and lines["gst"] == Decimal("200.00")
+
+
+@pytest.mark.parametrize("units,energy,expected", [
+    (339, None, False),        # above the protected limit, whatever the charge
+    (200, "2490", None),       # 200 * 12.45 is not how protected homes are priced
+    (200, "2243", True),       # 100 * 9.98 + 100 * 12.45
+    (200, "5672", False),      # 200 * 28.36
+    (150, "9999", None),       # matches neither
+    (150, None, None),
+    (0, "0", None),            # both rates give 0
+    (None, "2243", None),
+])
+def test_app_judges_protected_from_the_bill(units, energy, expected):
+    bill = june_bill(protected=None, units=units, printed={"energy": energy})
+    assert judge_protected(bill, tariff_for("2025-06", "tariffs"))[0] is expected
+
+
+def test_agents_answer_is_never_overruled():
+    assert fill_protected(june_bill(protected=True), "tariffs") == (june_bill(protected=True), None)
+
+
+def test_protected_stays_blank_without_a_tariff():
+    bill, reason = fill_protected(june_bill(protected=None, billing_month="1999-01"), "tariffs")
+    assert bill.protected is None and "No tariff file" in reason
+
+
+def june_change(**changes):
+    return calculate(june_bill(**changes), tariff_for("2025-06", "tariffs"))["change_note"]
+
+
+def test_change_from_last_month_is_worked_out_in_code():
+    assert june_change(previous_units=149, previous_total="1475") == (
+        "Units: 149 last month, 339 this month, 190 more. "
+        "This month is above 200 units, so protected rates cannot apply to it. "
+        "Bill in Rs: 1475 last month, 14983 this month, 13508 more.")
+    assert june_change(previous_units=400) == "Units: 400 last month, 339 this month, 61 less."
+    assert june_change(previous_units=339) == "Units: 339, the same as last month."
+    assert june_change() == ""
+
+
+def test_adjustments_say_which_way_they_went():
+    note = calculate(june_bill(), tariff_for("2025-06", "tariffs"))["adjustment_note"]
+    assert note == ("The fuel adjustment lowered this bill by Rs 118.98. "
+                    "The quarterly adjustment lowered this bill by Rs 1170.97. "
+                    "The total of these two adjustments lowered this bill by Rs 1289.95.")
+    assert "fuel adjustment raised this bill by Rs 100.00" in calculate(make_bill(), FAKE)["adjustment_note"]
+
+
+@pytest.mark.parametrize("bill_month,row_month,kept", [
+    ("2025-06", "2025-05", 149), ("2025-01", "2024-12", 149),
+    ("2025-06", "2025-04", None), ("2025-06", None, None),
+])
+def test_last_month_is_kept_only_if_it_is_the_month_before(bill_month, row_month, kept):
+    text = json.dumps({"billing_month": bill_month, "previous_month": row_month, "previous_units": 149})
+    assert parse_bill(text).previous_units == kept
+
+
+@pytest.mark.parametrize("replies,expected", [
+    (["You used 339 units."], "You used 339 units."),
+    (["Pay Rs 77777.", "You used 339 units."], "You used 339 units."),
+    (["Pay Rs 77777.", "Pay Rs 88888."], explain.FALLBACK),
+])
+def test_a_reply_with_new_numbers_gets_one_more_try(monkeypatch, replies, expected):
+    left = list(replies)
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: left.pop(0))
+    bill = june_bill()
+    assert explain.explain("Why?", bill, calculate(bill, tariff_for("2025-06", "tariffs"))) == expected
+    assert left == []
+
+
+def test_unfinished_rules_and_sources_are_hidden_from_the_model():
+    rules = usable_rules(RULES.read_text(encoding="utf-8"))
+    assert "Slab pricing" in rules
+    assert not any(word in rules for word in ("TODO", "Source", "S.R.O.", "TV fee"))

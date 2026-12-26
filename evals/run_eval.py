@@ -11,13 +11,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from calculator import TariffNotConfigured, calculate, tariff_for  # noqa: E402
+from calculator import TariffNotConfigured, calculate, fill_protected, tariff_for  # noqa: E402
 from escalate import input_reasons, result_reasons  # noqa: E402
 from extract import extract_bill  # noqa: E402
 from schema import Bill  # noqa: E402
 
 
 def reasons_for(bill):
+    bill, _ = fill_protected(bill, ROOT / "tariffs")
     reasons = input_reasons(bill)
     if reasons:
         return reasons
@@ -48,6 +49,7 @@ def main():
             image = path.parent / case["image"]
             mime = "image/png" if image.suffix.lower() == ".png" else "image/jpeg"
             expected = flatten(truth.model_dump())
+            expected.pop("protected")  # judged in code, not read from the photo
             try:
                 found = flatten(extract_bill(image.read_bytes(), mime).model_dump())
             except Exception as error:

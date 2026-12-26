@@ -4,7 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from calculator import TariffNotConfigured, calculate, tariff_for
+from calculator import TariffNotConfigured, calculate, fill_protected, tariff_for
 from escalate import compare, input_reasons, result_reasons
 from explain import explain
 from extract import extract_bill
@@ -42,6 +42,11 @@ except ValueError as error:
     st.error(f"Invalid fields: {error}")
     st.stop()
 
+bill, judged = fill_protected(bill, TARIFFS)
+if judged:
+    answer = {True: "Protected", False: "Not protected", None: "Could not tell if this customer is protected"}
+    st.info(f"{answer[bill.protected]}. {judged}")
+
 reasons = input_reasons(bill)
 result = None
 if not reasons:
@@ -56,6 +61,9 @@ if result:
     st.table([{k: "-" if v is None else str(v) for k, v in row.items()}
               for row in compare(bill, result)])
     st.write(result["slab_note"])
+    st.write(result["fca_note"])
+    if result["change_note"]:
+        st.write(result["change_note"])
 
 if reasons:
     st.warning("Refer to a person:\n\n" + "\n".join(f"- {r}" for r in reasons))
