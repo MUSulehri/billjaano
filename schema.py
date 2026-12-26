@@ -20,6 +20,15 @@ class PrintedCharges(BaseModel):
     tv_fee: Optional[Decimal] = None
 
 
+class HistoryRow(BaseModel):
+    """One row of the bill's usage history."""
+    model_config = ConfigDict(extra="forbid")
+
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    units: int = Field(ge=0)
+    bill: Optional[Decimal] = None
+
+
 class Bill(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -36,9 +45,9 @@ class Bill(BaseModel):
     printed: PrintedCharges = Field(default_factory=PrintedCharges)
     arrears: Decimal = Decimal("0")
     total_payable: Optional[Decimal] = Field(None, description="Amount due within the due date")
-    previous_month: Optional[str] = Field(None, description="YYYY-MM of previous_units and previous_total")
     previous_units: Optional[int] = Field(None, ge=0)
     previous_total: Optional[Decimal] = None
+    history: list[HistoryRow] = Field(default_factory=list)
     solar_net_metering: bool = False
     duty_exempt: bool = Field(False, description="The bill shows the electricity duty rate as NA")
     pro_rata: bool = Field(False, description="Bill is marked pro-rata, so its rates or units may be blended")

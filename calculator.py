@@ -121,17 +121,69 @@ def change_note(bill: Bill, tariff: dict) -> str:
     notes = []
     if None not in (bill.previous_units, bill.units):
         notes.append(_change("Units", bill.previous_units, bill.units))
-        limit = tariff["slabs"]["protected"][-1]["up_to"]
-        if bill.previous_units <= limit < bill.units:
-            notes.append(f"This month is above {limit} units, so protected rates cannot apply to it.")
+        slabs = tariff["slabs"]["unprotected"]
+        index = _slab_index(slabs, bill.units, "unprotected")
+        if not bill.protected and index and bill.previous_units <= slabs[index - 1]["up_to"]:
+            notes.append(f"This month is above {slabs[index - 1]['up_to']} units, so every unit is charged "
+                         f"at Rs {slabs[index]['rate']}.")
     if None not in (bill.previous_total, bill.total_payable):
         notes.append(_change("Bill in Rs", bill.previous_total, bill.total_payable))
     return " ".join(notes)
 
 
+MONTHS = ("January February March April May June July August September October November "
+          "December").split()
+
+
+def month_name(month: str) -> str:
+    return f"{MONTHS[int(month[5:7]) - 1]} {month[:4]}"
+
+
+def history_note(bill: Bill) -> str:
+    """Compare usage across the months printed on the bill."""
+    rows = [row for row in bill.history if row.month < bill.billing_month]
+    if not rows or bill.units is None:
+        return ""
+
+    def named(units):
+        return " and ".join(month_name(row.month) for row in rows if row.units == units) + f" with {units} units"
+
+    past = [row.units for row in rows]
+    average = (Decimal(sum(past)) / len(past)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    this = month_name(bill.billing_month)
+    top = f"this month, {this}, with {bill.units} units" if bill.units > max(past) else named(max(past))
+    notes = ["Units by month: " + ", ".join(f"{month_name(row.month)} {row.units}" for row in rows)
+             + f", {this} {bill.units} (this month).",
+             f"Highest usage: {top}."]
+    if bill.units > max(past):
+        notes.append(f"Highest before this month: {named(max(past))}.")
+    notes.append(f"Lowest before this month: {named(min(past))}.")
+    notes.append(f"Average of the {len(past)} earlier months: {average} units.")
+    year_ago = f"{int(bill.billing_month[:4]) - 1}{bill.billing_month[4:]}"
+    for row in rows:
+        if row.month == year_ago:
+            word = "more" if bill.units >= row.units else "fewer"
+            notes.append(f"Same month last year, {month_name(year_ago)}: {row.units} units. This month is "
+                         f"{abs(bill.units - row.units)} {word}.")
+    return " ".join(notes)
+
+
+def saving_note(bill: Bill, tariff: dict) -> str:
+    """Show what lower usage costs at this month's rates, for homes that are not protected."""
+    slabs = tariff["slabs"]["unprotected"]
+    if bill.protected or bill.units is None:
+        return ""
+    lower = [s for s in slabs[:_slab_index(slabs, bill.units, "unprotected")] if s["rate"] is not None]
+    if not lower:
+        return ""
+    rates = "; ".join(f"up to {s['up_to']} units, Rs {s['rate']} per unit" for s in lower)
+    return (f"Lower rates, charged on all units: {rates}. These are this month's rates and later "
+            "months may differ.")
+
+
 def calculate(bill: Bill, tariff: dict) -> dict:
     """Return {"lines": {name: Decimal}, "total": Decimal, "slab_note": str, "fca_note": str,
-    "change_note": str, "adjustment_note": str}."""
+    "change_note": str, "saving_note": str, "history_note": str, "adjustment_note": str}."""
     needed = ("billing_month", "protected", "units", "sanctioned_load_kw", "fca_units")
     missing = [f for f in needed if getattr(bill, f) is None]
     if missing:
@@ -194,6 +246,8 @@ def calculate(bill: Bill, tariff: dict) -> dict:
 
     return {"lines": lines, "total": sum(lines.values(), Decimal("0")), "slab_note": note,
             "fca_note": fca_note, "change_note": change_note(bill, tariff),
+            "saving_note": saving_note(bill, tariff),
+            "history_note": history_note(bill),
             "adjustment_note": _effect("fuel adjustment", lines["fca"]) + " "
                                + _effect("quarterly adjustment", lines["qta"]) + " "
                                + _effect("total of these two adjustments", lines["fca"] + lines["qta"])}

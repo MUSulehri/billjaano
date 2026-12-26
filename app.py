@@ -64,6 +64,8 @@ if result:
     st.write(result["fca_note"])
     if result["change_note"]:
         st.write(result["change_note"])
+    if result["history_note"]:
+        st.write(result["history_note"])
 
 if reasons:
     st.warning("Refer to a person:\n\n" + "\n".join(f"- {r}" for r in reasons))

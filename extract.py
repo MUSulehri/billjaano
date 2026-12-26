@@ -3,7 +3,7 @@ import base64
 import json
 
 from llm import chat
-from schema import Bill
+from schema import Bill, HistoryRow
 
 PROMPT = """You read Pakistani electricity bills. Return ONLY a JSON object that follows this schema:
 {schema}
@@ -17,9 +17,9 @@ Rules:
 - fca_units: find the month named in the "Fuel Price Adjustment for <month>" line, then read the UNITS
   of that month in the history table. It is usually two months before the bill month, so do not copy
   the current units. Ignore the month in any "Retained FCA" line. Use null if you cannot find it.
-- previous_units and previous_total: in the history table, find the month just before the bill month and
-  read its UNITS and BILL. Write that row's own month in previous_month as YYYY-MM.
-  Use null for all three if that month is not listed.
+- history: every row of the month, units and bill table, with month as YYYY-MM ("Jun24" is 2024-06).
+  Units are digits only: "EX 172" is 172. Skip rows you cannot read. Use [] if there is no table.
+- previous_units and previous_total: always null. The code fills them from history.
 - total_payable is "payable within due date".
 - arrears is only the amount beside "Arrear/Age", printed as amount/age: "0/-1" means arrears 0.
   "Current bill" on the next line is a different figure. Never use it as arrears.
@@ -35,6 +35,18 @@ def month_before(month: str) -> str:
     return f"{year - 1}-12" if number == 1 else f"{year}-{number - 1:02d}"
 
 
+def readable_rows(rows) -> list[HistoryRow]:
+    """Drop bad rows instead of rejecting the whole bill."""
+    good = {}
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            row = HistoryRow.model_validate(row)
+        except ValueError:
+            continue
+        good.setdefault(row.month, row)
+    return [good[month] for month in sorted(good)]
+
+
 def parse_bill(text: str) -> Bill:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end <= start:
@@ -45,10 +57,13 @@ def parse_bill(text: str) -> Bill:
         if data.get(field) is None:
             data.pop(field, None)
     data.pop("protected", None)  # judged in calculator.py, not by the model
+    data["history"] = readable_rows(data.get("history"))
+    data["previous_units"] = data["previous_total"] = None
     bill = Bill.model_validate(data)
-    # Keep the comparison only if the model really read the month just before this one.
-    if not bill.billing_month or bill.previous_month != month_before(bill.billing_month):
-        bill = bill.model_copy(update={"previous_month": None, "previous_units": None, "previous_total": None})
+    if bill.billing_month:
+        for row in bill.history:
+            if row.month == month_before(bill.billing_month):
+                bill = bill.model_copy(update={"previous_units": row.units, "previous_total": row.bill})
     return bill
 
 
@@ -56,4 +71,4 @@ def extract_bill(image: bytes, mime: str = "image/jpeg") -> Bill:
     url = f"data:{mime};base64,{base64.b64encode(image).decode()}"
     prompt = PROMPT.format(schema=json.dumps(Bill.model_json_schema()))
     content = [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": url}}]
-    return parse_bill(chat([{"role": "user", "content": content}]))
+    return parse_bill(chat([{"role": "user", "content": content}], max_tokens=2500))

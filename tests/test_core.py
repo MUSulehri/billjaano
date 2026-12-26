@@ -238,7 +238,7 @@ def june_change(**changes):
 def test_change_from_last_month_is_worked_out_in_code():
     assert june_change(previous_units=149, previous_total="1475") == (
         "Units: 149 last month, 339 this month, 190 more. "
-        "This month is above 200 units, so protected rates cannot apply to it. "
+        "This month is above 300 units, so every unit is charged at Rs 37.44. "
         "Bill in Rs: 1475 last month, 14983 this month, 13508 more.")
     assert june_change(previous_units=400) == "Units: 400 last month, 339 this month, 61 less."
     assert june_change(previous_units=339) == "Units: 339, the same as last month."
@@ -254,24 +254,100 @@ def test_adjustments_say_which_way_they_went():
 
 
 @pytest.mark.parametrize("bill_month,row_month,kept", [
-    ("2025-06", "2025-05", 149), ("2025-01", "2024-12", 149),
-    ("2025-06", "2025-04", None), ("2025-06", None, None),
+    ("2025-06", "2025-05", 149), ("2025-01", "2024-12", 149), ("2025-06", "2025-04", None),
 ])
-def test_last_month_is_kept_only_if_it_is_the_month_before(bill_month, row_month, kept):
-    text = json.dumps({"billing_month": bill_month, "previous_month": row_month, "previous_units": 149})
+def test_last_month_comes_from_the_history_row_before(bill_month, row_month, kept):
+    text = json.dumps({"billing_month": bill_month, "previous_units": 777,
+                       "history": [{"month": row_month, "units": 149, "bill": 1475}]})
     assert parse_bill(text).previous_units == kept
+
+
+def test_bad_history_rows_do_not_lose_the_bill():
+    rows = [{"month": "2025-05", "units": 10}, {"month": "May25", "units": 5}, {"month": "2025-04", "units": "EX 9"},
+            {"month": "2025-03", "units": 7, "bill": None}, {"month": "2025-05", "units": 99}, "junk"]
+    bill = parse_bill(json.dumps({"units": 5, "history": rows}))
+    assert [(row.month, row.units) for row in bill.history] == [("2025-03", 7), ("2025-05", 10)]
+    assert parse_bill('{"units": 5, "history": null}').history == []
+
+
+def history(**months):
+    return [{"month": month[1:].replace("_", "-"), "units": units} for month, units in months.items()]
+
+
+def test_months_are_compared_in_code():
+    tariff = tariff_for("2025-06", "tariffs")
+    rows = history(m2024_06=180, m2025_03=90, m2025_04=210, m2025_05=151)
+    note = calculate(june_bill(history=rows), tariff)["history_note"]
+    assert "Highest usage: this month, June 2025, with 339 units." in note
+    assert "Highest before this month: April 2025 with 210 units." in note
+    assert "Lowest before this month: March 2025 with 90 units." in note
+    assert "Average of the 4 earlier months: 158 units." in note
+    assert "Same month last year, June 2024: 180 units. This month is 159 more." in note
+    note = calculate(june_bill(history=history(m2025_04=400, m2025_05=400)), tariff)["history_note"]
+    assert "Highest usage: April 2025 and May 2025 with 400 units." in note
+    assert "Highest before" not in note
+    assert calculate(june_bill(), tariff)["history_note"] == ""
 
 
 @pytest.mark.parametrize("replies,expected", [
     (["You used 339 units."], "You used 339 units."),
     (["Pay Rs 77777.", "You used 339 units."], "You used 339 units."),
     (["Pay Rs 77777.", "Pay Rs 88888."], explain.FALLBACK),
+    (["You lost protected rates.", "You used 339 units."], "You used 339 units."),
+    (["You lost protected rates.", "Get protected rates."], explain.FALLBACK),
+    (["You are unprotected."], "You are unprotected."),
 ])
-def test_a_reply_with_new_numbers_gets_one_more_try(monkeypatch, replies, expected):
-    left = list(replies)
+def test_a_reply_with_a_problem_gets_one_more_try(monkeypatch, replies, expected):
+    left = ["BILL", *replies]
     monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: left.pop(0))
     bill = june_bill()
     assert explain.explain("Why?", bill, calculate(bill, tariff_for("2025-06", "tariffs"))) == expected
+    assert left == []
+
+
+def test_saving_note_uses_the_lower_official_rates():
+    tariff = tariff_for("2025-06", "tariffs")
+    note = calculate(june_bill(), tariff)["saving_note"]
+    assert "up to 200 units, Rs 28.36 per unit; up to 300 units, Rs 32.55 per unit" in note
+    assert "5672" not in note   # an energy charge alone was being quoted as a whole bill
+    assert calculate(june_bill(units=90), tariff)["saving_note"] == ""      # already the lowest slab
+    assert "up to 100 units, Rs 21.88 per unit." in calculate(june_bill(units=150), tariff)["saving_note"]
+    assert calculate(make_bill(), FAKE)["saving_note"] == ""                # protected
+
+
+def test_protected_rates_can_be_discussed_when_asked(monkeypatch):
+    seen = []
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(messages[1]["content"]) or "Protected rates need 6 months.")
+    monkeypatch.setattr(explain, "topic_of", lambda question: "BILL")
+    bill = june_bill()
+    result = calculate(bill, tariff_for("2025-06", "tariffs"))
+    assert explain.explain("Can I get protected rates?", bill, result) == "Protected rates need 6 months."
+    assert "6 months in a row" in seen[0]
+
+
+@pytest.mark.parametrize("question,language", [
+    ("why my bill is so high?", "English"), ("how is present of usa?", "English"),
+    ("Is my meter reading correct?", "English"), ("What is GST?", "English"),
+    ("Mera bill itna zyada kyun aya hai?", "Roman Urdu"), ("Pak ka president kon ha?", "Roman Urdu"),
+    ("Last date kya hai?", "Roman Urdu"), ("meray marks achay kyun nhi arhay?", "Roman Urdu"),
+    ("AC chalane se bill barhta hai?", "Roman Urdu"),
+])
+def test_question_language_is_found_in_code(question, language):
+    assert explain.language_of(question) == language
+
+
+@pytest.mark.parametrize("answers,expected", [
+    (["OTHER"], explain.OFF_TOPIC["Roman Urdu"]),          # the bill is never sent
+    (["mixed.", "Bill kam kaise karun?", "Kam units."], "Kam units.\n\n" + explain.OFF_TOPIC["Roman Urdu"]),
+    (["BILL", "Kam units."], "Kam units."),
+    (["???", "Kam units."], "Kam units."),                 # unclear: treat as a bill question
+])
+def test_questions_are_sorted_by_topic_first(monkeypatch, answers, expected):
+    left = list(answers)
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: left.pop(0))
+    bill = june_bill()
+    result = calculate(bill, tariff_for("2025-06", "tariffs"))
+    assert explain.explain("Bill kam kaise karun aur mosam kya hai?", bill, result) == expected
     assert left == []
 
 
