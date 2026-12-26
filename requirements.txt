@@ -1,7 +1,7 @@
-huggingface_hub
-pillow
-pydantic>=2
-PyYAML
-python-dotenv
-streamlit>=1.65
-pytest
+huggingface_hub==2.8.0
+pillow==12.3.0
+pydantic==2.14.4
+PyYAML==6.0.5
+python-dotenv==1.2.5
+streamlit==1.65.0
+pytest==9.2.0

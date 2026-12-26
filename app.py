@@ -1,4 +1,7 @@
+import hmac
 import json
+import os
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -26,6 +29,22 @@ st.html(STYLE)
 state = st.session_state
 
 
+def check_access():
+    """On a public link, ask for the code in APP_PASSWORD, so strangers cannot use the model. Off when it is not set."""
+    code = os.environ.get("APP_PASSWORD")
+    if not code or state.get("allowed"):
+        return
+    st.title("BillJaano")
+    typed = st.text_input("Access code", type="password")
+    if typed:
+        if hmac.compare_digest(typed.encode(), code.encode()):
+            state.allowed = True
+            st.rerun()
+        time.sleep(1)   # slows down guessing
+        st.error("That code is not right.")
+    st.stop()
+
+
 def new_bill():
     state.update(fields=BLANK, chat=[], about=BLANK, photo=None, problem=None, asked=None)
 
@@ -34,6 +53,7 @@ def ask(question):
     state.asked = question
 
 
+check_access()
 if "chat" not in state:
     typed = state.get("fields", BLANK)
     new_bill()

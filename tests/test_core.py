@@ -2,12 +2,14 @@
 import io
 import json
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
 import explain
 import extract
+import llm
 from calculator import (TariffNotConfigured, calculate, check_history, fill_protected, judge_protected,
                         month_after, month_before, tariff_for)
 from escalate import input_reasons, result_reasons
@@ -506,6 +508,37 @@ def test_a_follow_up_is_completed_before_it_is_sorted(monkeypatch):
 ])
 def test_thanks_gets_a_polite_reply_without_the_model(message, polite):
     assert (explain.THANKS.fullmatch(message) is not None) is polite
+
+
+@pytest.mark.parametrize("codes,answer,waits", [
+    ([], "Hello", []), ([429, 503], "Hello", [3, 6]), ([429] * 4, llm.BUSY, [3, 6, 12]), ([401], "refused", []),
+])
+def test_a_busy_service_is_tried_again(monkeypatch, codes, answer, waits):
+    class Refused(Exception):
+        def __init__(self, code):
+            super().__init__("refused")
+            self.response = SimpleNamespace(status_code=code)
+
+    class Client:
+        def __init__(self, **_):
+            pass
+
+        def chat_completion(self, **_):
+            if codes:
+                raise Refused(codes.pop(0))
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Hello"))])
+
+    codes, waited = list(codes), []
+    monkeypatch.setattr(llm, "InferenceClient", Client)
+    monkeypatch.setattr(llm, "HfHubHTTPError", Refused)
+    monkeypatch.setattr(llm.time, "sleep", waited.append)
+    monkeypatch.setenv("HF_MODEL", "model")
+    monkeypatch.setenv("HF_TOKEN", "token")
+    try:
+        reply = llm.chat([])
+    except Exception as error:
+        reply = str(error)
+    assert reply == answer and waited == waits
 
 
 def test_adjustments_on_a_referred_bill_come_from_code():

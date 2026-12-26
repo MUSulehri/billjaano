@@ -12,6 +12,20 @@ Scope: residential (A-1) bills from government DISCOs. Everything else is referr
     cp .env.example .env           # then put your Hugging Face token in .env; never commit it
     streamlit run app.py
 
+## Deploy (Streamlit Community Cloud)
+
+1. Sign in at share.streamlit.io with GitHub, choose **Create app**, and pick this repository, branch `main`
+   and `app.py`.
+2. Under **Advanced settings**, choose Python 3.12 and paste these secrets with your own values:
+
+       HF_TOKEN = "..."
+       HF_MODEL = "Qwen/Qwen3-VL-235B-A22B-Instruct"
+       HF_PROVIDER = "parasail"
+       APP_PASSWORD = "a long access code"
+
+   Without `APP_PASSWORD`, anyone with the link can use your Hugging Face credit.
+3. Pushing to `main` updates the live app.
+
 ## Before it can calculate a real bill
 
 1. Rates are loaded for June 2025 and March to December 2026. Fill any `null` in `tariffs/` from official

@@ -117,6 +117,16 @@ def test_history_with_a_lost_digit_is_pointed_out():
     assert not any("23 last month" in text.value for text in app.markdown)
 
 
+def test_a_public_link_asks_for_the_access_code(monkeypatch):
+    monkeypatch.setenv("APP_PASSWORD", "right-code")
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.chat_input and not app.text_area
+    app.text_input[0].set_value("wrong").run()
+    assert "not right" in app.error[0].value and not app.chat_input
+    app.text_input[0].set_value("right-code").run()
+    assert app.chat_input and not app.text_input and not app.exception
+
+
 def test_broken_text_shows_an_error():
     app = open_app("{broken")
     assert app.error and app.text_area[0].value == "{broken"
