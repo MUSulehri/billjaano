@@ -23,7 +23,10 @@ Rules:
 - billing_month is YYYY-MM.
 - printed.energy is "cost of electricity", printed.fca the fuel price adjustment (FPA),
   printed.surcharge the F.C. surcharge, printed.qta the quarterly tariff adjustment,
-  printed.fca_taxes the "total taxes on FPA". Keep minus signs.
+  Keep minus signs.
+- printed.fca_taxes is the number beside "TOTAL TAXES ON FPA", near the bottom of the government charges.
+  It is often negative. Do not leave it out.
+- printed.income_tax is the income tax line, if it has an amount.
 - fca_units: find the month named in the "Fuel Price Adjustment for <month>" line, then read the UNITS
   of that month in the history table. It is usually two months before the bill month, so do not copy
   the current units. Ignore the month in any "Retained FCA" line. Use null if you cannot find it.
@@ -34,7 +37,9 @@ Rules:
 - total_payable is "payable within due date".
 - arrears is only the amount beside "Arrear/Age", printed as amount/age: "0/-1" means arrears 0.
   "Current bill" on the next line is a different figure. Never use it as arrears.
-- duty_rate: copy the text printed under "ED@" exactly, such as "1.5%" or "NA%". Null if it is blank.
+- duty_rate: the small "ED@" box in the top row of the bill, beside the bill month. Copy its text exactly.
+  It is a rate such as "1.5%", or the letters "NA%". It is not the ELECTRICITY DUTY amount, so do not
+  write 0 because that amount is 0 or blank. Null if the box is empty.
 - duty_exempt: always false. The code decides it from duty_rate.
 - pro_rata is true if "pro-rata" or "prorated" is printed anywhere on the bill, even in a label
   such as "READING DATE (Pro-Rata)". Otherwise false.

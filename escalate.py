@@ -9,6 +9,14 @@ TOLERANCE = Decimal("1.00")
 K_ELECTRIC = re.compile(r"KE(LTD|LIMITED)?$|KESC|KELECTRIC|KARACHIELECTRIC")
 
 
+def printed_gap(bill: Bill) -> Decimal | None:
+    """Total payable minus the printed charges and arrears, or None if there is too little to add up."""
+    if bill.printed.energy is None or bill.total_payable is None:
+        return None
+    charges = [amount for _, amount in bill.printed if amount is not None]
+    return bill.total_payable - bill.arrears - sum(charges, Decimal("0"))
+
+
 def input_reasons(bill: Bill, protected_note: str | None = None) -> list[str]:
     """protected_note says why fill_protected could not decide, which is clearer than "missing"."""
     reasons = []
@@ -32,6 +40,12 @@ def input_reasons(bill: Bill, protected_note: str | None = None) -> list[str]:
         reasons.append("Pro-rata bill")
     if bill.arrears != 0:
         reasons.append("Bill includes arrears or credits")
+    if bill.printed.income_tax:
+        reasons.append("Bill includes income tax, which is not supported yet")
+    gap = printed_gap(bill)
+    if gap is not None and abs(gap) > TOLERANCE:
+        reasons.append(f"The printed charges differ from the total by Rs {gap}. "
+                       "A figure may be misread or missing: check every charge against the photo")
     if None not in (bill.previous_reading, bill.present_reading, bill.units):
         metered = (bill.present_reading - bill.previous_reading) * bill.multiplier
         if metered != bill.units:

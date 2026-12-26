@@ -18,6 +18,7 @@ class PrintedCharges(BaseModel):
     duty: Optional[Decimal] = None
     gst: Optional[Decimal] = None
     tv_fee: Optional[Decimal] = None
+    income_tax: Optional[Decimal] = None
 
 
 class HistoryRow(BaseModel):

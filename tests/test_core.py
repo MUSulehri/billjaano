@@ -167,6 +167,21 @@ def test_small_photos_are_noticed():
     assert not extract.is_small(b"not a photo")
 
 
+def shifted_bill(**printed):
+    """A real MEPCO bill whose values were printed one row above their labels."""
+    return june_bill(units=639, previous_reading=25725, present_reading=26364, fca_units=209,
+                     total_payable="39903", printed=printed)
+
+
+def test_charges_read_from_the_wrong_rows_are_caught():
+    misread = shifted_bill(energy="26742.15", fixed="2026", surcharge="223.91", fca="2063.97", fca_taxes="1",
+                           duty="404.49", gst="2784", tv_fee="5663")
+    assert any("differ from the total by Rs -5.52" in reason for reason in input_reasons(misread))
+    correct = shifted_bill(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
+                           qta="223.91", duty="404.49", gst="5663", income_tax="2784")
+    assert input_reasons(correct) == ["Bill includes income tax, which is not supported yet"]
+
+
 def test_model_does_not_decide_protected():
     assert parse_bill('{"units": 339, "protected": true}').protected is None
 

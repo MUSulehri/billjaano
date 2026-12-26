@@ -27,6 +27,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - See DEMO.md for the demo run-through.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
   has been tried on one bill, in English and Roman Urdu.
+- The model provider is fixed (`HF_PROVIDER`, default parasail): in testing DeepInfra lost history rows.
+  Recheck real bills after any change to the prompt, model or provider.
 - Not handled: K-Electric, solar, arrears, non-residential, lifeline, PDF input. Pro-rata
   bills are referred, but only if the bill is marked pro-rata or the agent sets `pro_rata`.
 
