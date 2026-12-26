@@ -1,10 +1,13 @@
 """The tariff here is MADE UP, with round numbers, to test the logic only."""
+import io
 import json
 from decimal import Decimal
 
 import pytest
+from PIL import Image
 
 import explain
+import extract
 from calculator import TariffNotConfigured, calculate, fill_protected, judge_protected, load_tariff, tariff_for
 from escalate import input_reasons, result_reasons
 from explain import RULES, unsupported_numbers, usable_rules
@@ -119,6 +122,49 @@ def test_new_figures_in_a_reply_are_caught():
 def test_model_output_is_parsed():
     bill = parse_bill('```json\n{"units": 150, "arrears": null, "pro_rata": null, "printed": null}\n```')
     assert bill.units == 150 and bill.arrears == 0 and bill.pro_rata is False
+
+
+@pytest.mark.parametrize("rate,exempt", [
+    ("NA%", True), ("NA", True), ("n/a %", True), ("1.5%", False), (1.5, False), ("", False), (None, False),
+])
+def test_duty_exemption_comes_from_the_printed_rate(rate, exempt):
+    # The model once called a 1.5% bill exempt because the duty amount was blank.
+    assert parse_bill(json.dumps({"duty_rate": rate, "duty_exempt": True})).duty_exempt is exempt
+
+
+@pytest.mark.parametrize("replies,units", [
+    (['{"units": 50}'], 50),
+    (['{"units": 50, "history": [{"month": "2017-01"', '{"units": 50}'], 50),   # cut off, then fine
+    (['{"units": "a lot"}', '{"units": 50}'], 50),
+])
+def test_a_broken_reading_gets_one_more_try(monkeypatch, replies, units):
+    left = list(replies)
+    monkeypatch.setattr(extract, "chat", lambda messages, max_tokens: left.pop(0))
+    assert extract.extract_bill(b"").units == units
+    assert left == []
+
+
+def test_an_unreadable_photo_gives_a_clear_message(monkeypatch):
+    monkeypatch.setattr(extract, "chat", lambda messages, max_tokens: '{"units": 50, "history": [')
+    with pytest.raises(ValueError, match="not clear enough"):
+        extract.extract_bill(b"")
+
+
+def photo(width):
+    file = io.BytesIO()
+    Image.new("RGB", (width, 600)).save(file, "PNG")
+    return file.getvalue()
+
+
+def test_small_photos_are_never_sent_to_the_model(monkeypatch):
+    monkeypatch.setattr(extract, "chat", lambda *args, **kwargs: pytest.fail("the model was called"))
+    with pytest.raises(ValueError, match="too small"):
+        extract.extract_bill(photo(408))
+
+
+def test_small_photos_are_noticed():
+    assert extract.is_small(photo(408)) and not extract.is_small(photo(1000))
+    assert not extract.is_small(b"not a photo")
 
 
 def test_model_does_not_decide_protected():

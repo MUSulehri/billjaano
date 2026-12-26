@@ -100,6 +100,8 @@ def fill_protected(bill: Bill, folder):
         answer, reason = judge_protected(bill, tariff_for(bill.billing_month, folder))
     except TariffNotConfigured as error:
         return bill, str(error)
+    if answer is None:
+        return bill, f"Could not tell if this customer is protected. {reason}"
     return bill.model_copy(update={"protected": answer}), reason
 
 

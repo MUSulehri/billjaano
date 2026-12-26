@@ -18,8 +18,8 @@ from schema import Bill  # noqa: E402
 
 
 def reasons_for(bill):
-    bill, _ = fill_protected(bill, ROOT / "tariffs")
-    reasons = input_reasons(bill)
+    bill, judged = fill_protected(bill, ROOT / "tariffs")
+    reasons = input_reasons(bill, judged)
     if reasons:
         return reasons
     try:

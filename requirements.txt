@@ -1,4 +1,5 @@
 huggingface_hub
+pillow
 pydantic>=2
 PyYAML
 python-dotenv

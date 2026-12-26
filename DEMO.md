@@ -5,10 +5,10 @@ rates, and drafts a reply for the helpdesk agent. If it cannot verify a bill, it
 
 ## Before you start
 - [ ] Cover the name, address, CNIC, consumer ID, reference and meter numbers, phone numbers and barcode on
-      **both** photos. The reference number can also appear above the meter picture and under the barcode.
+      **all three** photos. The reference number can also appear above the meter picture and under the barcode.
 - [ ] Check that the internet works and the Hugging Face account has credit.
-- [ ] Run `.venv\Scripts\streamlit run app.py` and read both bills once as a rehearsal.
-- [ ] Keep screenshots of both results in case the internet fails.
+- [ ] Run `.venv\Scripts\streamlit run app.py` and try all three photos once as a rehearsal.
+- [ ] Keep screenshots of all three results in case the internet fails.
 
 ## 1. A bill that checks out: FESCO, June 2025
 1. Upload the photo and click **Read bill**.
@@ -32,6 +32,12 @@ Wording changes each time. Read each reply before showing it as correct.
 1. Upload the photo and click **Read bill**.
 2. The app says **Refer to a person: Pro-rata bill**, and there is no question box.
 3. Explain why: this bill mixes June and July rates, so checking it against July rates alone would be wrong.
+
+## 3. A photo it refuses to read: GEPCO, April 2017
+1. Upload the photo. It is only 408 pixels wide.
+2. The app says it is **too small to read safely**, and **Read bill** is disabled. Nothing is sent to the AI model.
+3. Explain why: in testing, the model read this photo as 80 units instead of 50, and as a bill to pay instead of
+   a credit. The wrong figures looked believable, so the app does not take the chance.
 
 ## If someone asks
 - **Can the AI get the sums wrong?** It does no sums. Code calculates the charges, and a reply with a number that

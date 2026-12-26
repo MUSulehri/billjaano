@@ -49,5 +49,6 @@ class Bill(BaseModel):
     previous_total: Optional[Decimal] = None
     history: list[HistoryRow] = Field(default_factory=list)
     solar_net_metering: bool = False
+    duty_rate: Optional[str] = Field(None, description="Electricity duty rate exactly as printed, e.g. 1.5% or NA%")
     duty_exempt: bool = Field(False, description="The bill shows the electricity duty rate as NA")
     pro_rata: bool = Field(False, description="Bill is marked pro-rata, so its rates or units may be blended")

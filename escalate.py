@@ -9,11 +9,16 @@ TOLERANCE = Decimal("1.00")
 K_ELECTRIC = re.compile(r"KE(LTD|LIMITED)?$|KESC|KELECTRIC|KARACHIELECTRIC")
 
 
-def input_reasons(bill: Bill) -> list[str]:
+def input_reasons(bill: Bill, protected_note: str | None = None) -> list[str]:
+    """protected_note says why fill_protected could not decide, which is clearer than "missing"."""
     reasons = []
-    required = ("company", "billing_month", "tariff_code", "protected", "sanctioned_load_kw",
+    if bill.protected is None and protected_note:
+        reasons.append(protected_note)
+    required = ("company", "billing_month", "tariff_code", "sanctioned_load_kw",
                 "units", "fca_units", "total_payable")
     missing = [f for f in required if getattr(bill, f) is None]
+    if bill.protected is None and not protected_note:
+        missing.append("protected")
     if missing:
         reasons.append("Missing fields: " + ", ".join(missing))
     company = re.sub(r"[^A-Z]", "", (bill.company or "").upper())

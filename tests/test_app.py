@@ -27,8 +27,14 @@ def test_app_decides_protected_by_itself():
 def test_bill_is_referred_when_it_does_not_settle_it():
     fields = june_bill(protected=None, units=150, previous_reading=None, printed={}).model_dump_json()
     app = open_app(fields)
-    assert "Could not tell" in app.info[0].value
-    assert "Missing fields: protected" in app.warning[0].value
+    assert "Could not tell if this customer is protected" in app.warning[0].value
+    assert "Missing fields" not in app.warning[0].value and not app.info
+
+
+def test_a_month_without_rates_is_named_as_the_reason():
+    app = open_app(june_bill(protected=None, billing_month="2020-11", total_payable=None).model_dump_json())
+    assert "No tariff file covers 2020-11" in app.warning[0].value
+    assert "Missing fields: total_payable" in app.warning[0].value and "protected" not in app.warning[0].value
 
 
 def test_broken_text_shows_an_error():

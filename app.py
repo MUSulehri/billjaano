@@ -7,7 +7,7 @@ import streamlit as st
 from calculator import TariffNotConfigured, calculate, fill_protected, tariff_for
 from escalate import compare, input_reasons, result_reasons
 from explain import explain
-from extract import extract_bill
+from extract import TOO_SMALL, extract_bill, is_small
 from schema import Bill
 
 TARIFFS = Path(__file__).parent / "tariffs"
@@ -23,7 +23,10 @@ if upload:
     if st.session_state.get("digest") != digest:
         st.session_state.digest = digest
         st.session_state.fields = Bill().model_dump_json(indent=2)
-    if st.button("Read bill"):
+    small = is_small(image)
+    if small:
+        st.error(TOO_SMALL)
+    if st.button("Read bill", disabled=small):
         try:
             st.session_state.fields = extract_bill(image, upload.type).model_dump_json(indent=2)
         except Exception as error:
@@ -43,11 +46,10 @@ except ValueError as error:
     st.stop()
 
 bill, judged = fill_protected(bill, TARIFFS)
-if judged:
-    answer = {True: "Protected", False: "Not protected", None: "Could not tell if this customer is protected"}
-    st.info(f"{answer[bill.protected]}. {judged}")
+if judged and bill.protected is not None:
+    st.info(f"{'Protected' if bill.protected else 'Not protected'}. {judged}")
 
-reasons = input_reasons(bill)
+reasons = input_reasons(bill, judged)
 result = None
 if not reasons:
     try:
