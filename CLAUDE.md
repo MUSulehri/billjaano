@@ -23,12 +23,14 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - `tariffs/2025-06.yaml` reconciles one real FESCO bill (unprotected, duty NA). Protected homes, duty percent
   and TV fee are null there, so those bills are referred. The surcharge SRO is still to be found.
 - `tariffs/2025-07.yaml` has official slabs, FCA and QTA; surcharge, duty, GST and TV fee need sources.
-- `tariffs/2026.yaml` is still all nulls; `tariffs/rules.md` is all TODO.
+- `tariffs/2026.yaml` is still all nulls; `tariffs/rules.md` lacks only duty and TV fee.
+- See DEMO.md for the demo run-through.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
   has been tried on one bill, in English and Roman Urdu.
 - Not handled: K-Electric, solar, arrears, non-residential, lifeline, PDF input. Pro-rata
   bills are referred, but only if the bill is marked pro-rata or the agent sets `pro_rata`.
 
 ## Next
-1. Fill official rates, then add redacted bills as eval cases.
-2. Try extraction with a real vision model.
+1. Find the surcharge SRO, the protected surcharge rate and the duty percentages, so more bills reconcile.
+2. Read the due date from the bill.
+3. Add redacted bills as eval cases.

@@ -281,8 +281,8 @@ def test_months_are_compared_in_code():
     assert "Highest usage: this month, June 2025, with 339 units." in note
     assert "Highest before this month: April 2025 with 210 units." in note
     assert "Lowest before this month: March 2025 with 90 units." in note
-    assert "Average of the 4 earlier months: 158 units." in note
-    assert "Same month last year, June 2024: 180 units. This month is 159 more." in note
+    assert "Average of the 4 earlier months: 158 units. This month is 181 above that average." in note
+    assert "Same month last year, June 2024: 180 units. This month is 159 more than that month." in note
     note = calculate(june_bill(history=history(m2025_04=400, m2025_05=400)), tariff)["history_note"]
     assert "Highest usage: April 2025 and May 2025 with 400 units." in note
     assert "Highest before" not in note
@@ -349,6 +349,18 @@ def test_questions_are_sorted_by_topic_first(monkeypatch, answers, expected):
     result = calculate(bill, tariff_for("2025-06", "tariffs"))
     assert explain.explain("Bill kam kaise karun aur mosam kya hai?", bill, result) == expected
     assert left == []
+
+
+@pytest.mark.parametrize("reply,wrong", [
+    ("Adjustments ne bill Rs 1289.95 kam kiya, lekin yeh agle bills par nahi lagenge.", True),
+    ("Adjustments ne kam kiya hai, lekin woh aagay nahi lagay ga.", True),
+    ("The FCA will not apply to future bills.", True),
+    ("The adjustments lowered your bill by Rs 1289.95. Use fewer units next month.", False),
+    ("Yeh rates is mahine ke hain, agle mahine alag ho sakte hain.", False),
+    ("Fuel aur quarterly adjustments ne bill ko Rs 1289.95 kam kiya, lekin phir bhi bill zyada hai.", False),
+])
+def test_claims_about_later_adjustments_are_caught(reply, wrong):
+    assert explain.predicts_adjustments(reply) is wrong
 
 
 def test_unfinished_rules_and_sources_are_hidden_from_the_model():

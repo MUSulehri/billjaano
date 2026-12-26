@@ -158,13 +158,15 @@ def history_note(bill: Bill) -> str:
     if bill.units > max(past):
         notes.append(f"Highest before this month: {named(max(past))}.")
     notes.append(f"Lowest before this month: {named(min(past))}.")
-    notes.append(f"Average of the {len(past)} earlier months: {average} units.")
+    word = "above" if bill.units >= average else "below"
+    notes.append(f"Average of the {len(past)} earlier months: {average} units. This month is "
+                 f"{abs(bill.units - average)} {word} that average.")
     year_ago = f"{int(bill.billing_month[:4]) - 1}{bill.billing_month[4:]}"
     for row in rows:
         if row.month == year_ago:
             word = "more" if bill.units >= row.units else "fewer"
             notes.append(f"Same month last year, {month_name(year_ago)}: {row.units} units. This month is "
-                         f"{abs(bill.units - row.units)} {word}.")
+                         f"{abs(bill.units - row.units)} {word} than that month.")
     return " ".join(notes)
 
 

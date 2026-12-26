@@ -73,6 +73,16 @@ def talks_about_protected(text: str) -> bool:
     return re.search(r"(?<!un)(?<!un-)protected", text.lower()) is not None
 
 
+ADJUSTMENT = re.compile(r"adjust|\b(fca|fpa|qta)\b")
+LATER = re.compile(r"\b(next|future|later|upcoming|ag[a-z]*l[aeiy]+|aa?gay|aa?ge|aa?inda|aa?indah)\b")
+
+
+def predicts_adjustments(text: str) -> bool:
+    """True if one sentence links the adjustments to later bills, which nobody can know yet."""
+    sentences = re.split(r"[!?\n]|\.(?!\d)", text.lower())
+    return any(ADJUSTMENT.search(s) and LATER.search(s) for s in sentences)
+
+
 def problems(reply: str, context: str, question: str) -> list[str]:
     found = []
     numbers = unsupported_numbers(reply, context)
@@ -80,6 +90,8 @@ def problems(reply: str, context: str, question: str) -> list[str]:
         found.append("These numbers are not in CONTEXT: " + ", ".join(sorted(str(n) for n in numbers)) + ".")
     if talks_about_protected(reply) and not talks_about_protected(question):
         found.append("The customer did not ask about protected rates, so do not mention them.")
+    if predicts_adjustments(reply):
+        found.append("Nobody knows whether these adjustments will apply to later bills, so remove that claim.")
     return found
 
 
