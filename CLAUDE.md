@@ -23,7 +23,9 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - `tariffs/2025-06.yaml` reconciles one real FESCO bill (unprotected, duty NA). Protected homes, duty percent
   and TV fee are null there, so those bills are referred. The surcharge SRO is still to be found.
 - `tariffs/2025-07.yaml` has official slabs, FCA and QTA; surcharge, duty, GST and TV fee need sources.
-- `tariffs/2026.yaml` is still all nulls; `tariffs/rules.md` lacks only duty and TV fee.
+- `tariffs/2026.yaml` covers March to December 2026. It matches every charge on one real MEPCO bill (May 2026)
+  except income tax, which is not supported. Duty is Punjab only; the protected surcharge is null.
+  December uses a new fuel charge on the current month's units, not yet checked against a real bill.
 - See DEMO.md for the demo run-through.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
   has been tried on one bill, in English and Roman Urdu.

@@ -14,15 +14,14 @@ Scope: residential (A-1) bills from government DISCOs. Everything else is referr
 
 ## Before it can calculate a real bill
 
-1. Fill every `null` in `tariffs/2026.yaml` from official notifications, and add each billing month
-   under `adjustments`. When rates change, add another file with its own `effective_from` and
+1. Rates are loaded for June 2025 and March to December 2026. Fill any `null` in `tariffs/` from official
+   notifications, and add each new billing month under `adjustments`. When rates change, add another file with its own `effective_from` and
    `effective_to`: the app picks the file that covers the billing month.
 2. Check the calculation assumptions against those notifications and a real bill:
    - protected homes are priced block by block; unprotected homes pay one rate on all units
-   - whether the fixed charge is per connection or per kW (per connection in S.R.O. 1160(I)/2025)
+   - whether the fixed charge is per connection or per kW (per kW from February 2026)
    - which charges duty and GST apply to
    - which month's units the fuel adjustment uses (`fca_units`)
-3. Replace the TODO lines in `tariffs/rules.md`.
 
 Bills may carry charges this version does not model. They appear as an unverified difference and
 the bill is referred.

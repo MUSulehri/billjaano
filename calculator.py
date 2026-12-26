@@ -7,6 +7,8 @@ import yaml
 from schema import Bill
 
 PAISA = Decimal("0.01")
+# Bills may print the short or the full company name.
+CITIES = {"LESCO": "LAHORE", "FESCO": "FAISALABAD", "GEPCO": "GUJRANWALA", "MEPCO": "MULTAN"}
 
 
 class TariffNotConfigured(Exception):
@@ -41,6 +43,14 @@ def _number(value, name):
     if value is None:
         raise TariffNotConfigured(f"Missing tariff value: {name}")
     return Decimal(str(value))
+
+
+def _for_company(value, company):
+    """Pick this company's rate when a tax differs by province."""
+    if not isinstance(value, dict):
+        return value
+    name = (company or "").upper()
+    return next((rate for code, rate in value.items() if code in name or CITIES[code] in name), None)
 
 
 def _money(value):
@@ -188,7 +198,10 @@ def saving_note(bill: Bill, tariff: dict) -> str:
 def calculate(bill: Bill, tariff: dict) -> dict:
     """Return {"lines": {name: Decimal}, "total": Decimal, "slab_note": str, "fca_note": str,
     "change_note": str, "saving_note": str, "history_note": str, "adjustment_note": str}."""
-    needed = ("billing_month", "protected", "units", "sanctioned_load_kw", "fca_units")
+    month = (tariff.get("adjustments") or {}).get(bill.billing_month) or {}
+    # A forward-looking fuel charge applies to this month's units, so no earlier month is needed.
+    forward = "ffca_rate" in month
+    needed = ("billing_month", "protected", "units", "sanctioned_load_kw") + (() if forward else ("fca_units",))
     missing = [f for f in needed if getattr(bill, f) is None]
     if missing:
         raise ValueError("Missing bill fields: " + ", ".join(missing))
@@ -209,7 +222,6 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     elif tariff["fixed_charge_basis"] != "per_connection":
         raise TariffNotConfigured("fixed_charge_basis must be per_kw or per_connection")
 
-    month = (tariff.get("adjustments") or {}).get(bill.billing_month)
     if not month:
         raise TariffNotConfigured(f"No adjustments entered for {bill.billing_month}")
 
@@ -217,9 +229,12 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     if isinstance(surcharge, dict):
         surcharge = surcharge.get(category)
 
-    fca_rate = _number(month.get("fca_rate"), "fca_rate")
-    fca = bill.fca_units * fca_rate
-    fca_note = f"Fuel adjustment: {bill.fca_units} units at Rs {fca_rate}"
+    rate_name, fca_units = ("ffca_rate", bill.units) if forward else ("fca_rate", bill.fca_units)
+    fca_rate = _number(month.get(rate_name), rate_name)
+    fca = fca_units * fca_rate
+    fca_note = f"Fuel adjustment: {fca_units} units at Rs {fca_rate}"
+    if forward:
+        fca_note += ", on this month's units"
     # Some months also return fuel savings held back earlier, on this month's units.
     if "retained_fca_rate" in month and not bill.protected:
         retained = _number(month["retained_fca_rate"], "retained_fca_rate")
@@ -238,7 +253,8 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     for tax in ("duty", "gst"):
         rule = tariff[tax]
         exempt = tax == "duty" and bill.duty_exempt
-        percent[tax] = Decimal("0") if exempt else _number(rule["percent"], f"{tax} percent") / 100
+        percent[tax] = Decimal("0") if exempt else _number(
+            _for_company(rule["percent"], bill.company), f"{tax} percent") / 100
         base = sum((lines[name] for name in rule["base"]), Decimal("0"))
         lines[tax] = _money(base * percent[tax])
     # Bills print the taxes on the fuel adjustment separately from duty and GST.

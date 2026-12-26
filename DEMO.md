@@ -45,6 +45,7 @@ Wording changes each time. Read each reply before showing it as correct.
 - **Can a reply still be wrong?** Yes. It can use a correct number in the wrong way, so an agent reads every draft.
 - **Where do the rates come from?** NEPRA and government notifications, listed in `tariffs/`. The Rs 3.23 surcharge
   comes from a NEPRA report, because its notification has not been found yet.
-- **Which bills work today?** Unprotected homes under 5 kW on June 2025 bills with no arrears, no duty and no TV fee.
-  Other bills are referred to a person.
+- **Which bills work today?** Unprotected homes under 5 kW, with no arrears or income tax: June 2025 bills without duty
+  or TV fee, and March to December 2026 bills from LESCO, FESCO, GEPCO and MEPCO. Other bills are referred to a person.
+  For 2026, the rates were checked against one real bill (MEPCO, May).
 - **Is customer data safe?** The photo goes to a hosted AI model, so it must be redacted first.

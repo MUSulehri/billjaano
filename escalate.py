@@ -23,7 +23,7 @@ def input_reasons(bill: Bill, protected_note: str | None = None) -> list[str]:
     if bill.protected is None and protected_note:
         reasons.append(protected_note)
     required = ("company", "billing_month", "tariff_code", "sanctioned_load_kw",
-                "units", "fca_units", "total_payable")
+                "units", "total_payable")   # calculate() asks for fca_units if the month needs it
     missing = [f for f in required if getattr(bill, f) is None]
     if bill.protected is None and not protected_note:
         missing.append("protected")

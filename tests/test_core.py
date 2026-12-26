@@ -8,8 +8,8 @@ from PIL import Image
 
 import explain
 import extract
-from calculator import TariffNotConfigured, calculate, fill_protected, judge_protected, load_tariff, tariff_for
-from escalate import input_reasons, result_reasons
+from calculator import TariffNotConfigured, calculate, fill_protected, judge_protected, tariff_for
+from escalate import compare, input_reasons, result_reasons
 from explain import RULES, unsupported_numbers, usable_rules
 from extract import parse_bill
 from schema import Bill
@@ -57,7 +57,7 @@ def test_units_beyond_protected_slabs_are_refused():
 
 def test_unfilled_tariff_refuses_to_calculate():
     with pytest.raises(TariffNotConfigured):
-        calculate(make_bill(), load_tariff("tariffs/2026.yaml"))
+        calculate(make_bill(), {**FAKE, "fc_surcharge_rate": None})
 
 
 def write_tariff(folder, name, start, end):
@@ -80,9 +80,10 @@ def test_overlapping_tariff_files_are_refused(tmp_path):
         tariff_for("2000-08", tmp_path)
 
 
-def test_unfilled_tariff_file_is_never_picked():
+@pytest.mark.parametrize("month", ["2026-01", "2026-02", "2027-01"])
+def test_months_without_official_rates_are_refused(month):
     with pytest.raises(TariffNotConfigured):
-        tariff_for("2026-01", "tariffs")
+        tariff_for(month, "tariffs")
 
 
 def test_total_gap_is_referred():
@@ -180,6 +181,46 @@ def test_charges_read_from_the_wrong_rows_are_caught():
     correct = shifted_bill(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
                            qta="223.91", duty="404.49", gst="5663", income_tax="2784")
     assert input_reasons(correct) == ["Bill includes income tax, which is not supported yet"]
+
+
+def test_real_mepco_bill_matches_the_2026_rates():
+    """Every charge matches. Only the income tax, which is not supported, is left over."""
+    bill = shifted_bill(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
+                        qta="223.91", duty="404.49", gst="5663", income_tax="2784")
+    bill = bill.model_copy(update={"company": "MULTAN ELECTRIC POWER COMPANY", "billing_month": "2026-05",
+                                   "sanctioned_load_kw": Decimal("3"), "duty_exempt": False})
+    result = calculate(bill, tariff_for("2026-05", "tariffs"))
+    assert all(abs(row["difference"]) <= 1 for row in compare(bill, result) if row["difference"] is not None)
+    assert abs(bill.total_payable - result["total"] - bill.printed.income_tax) <= 1
+
+
+def december_bill(**changes):
+    """Made-up usage with the official December 2026 rates."""
+    return make_bill(**{**dict(billing_month="2026-12", protected=False, sanctioned_load_kw=2, units=250,
+                               fca_units=None), **changes})
+
+
+def test_december_2026_fuel_charge_uses_this_months_units():
+    result = calculate(december_bill(), tariff_for("2026-12", "tariffs"))
+    assert result["lines"]["fixed"] == Decimal("700.00")       # 350 * 2 kW
+    assert result["lines"]["fca"] == Decimal("715.00")         # 250 * 2.86
+    assert result["lines"]["fca_taxes"] == Decimal("141.36")   # duty 1.5%, then GST 18%
+    assert result["total"] == Decimal("12903.94")
+    assert "this month's units" in result["fca_note"]
+
+
+def test_earlier_months_still_need_the_fuel_units():
+    with pytest.raises(ValueError, match="fca_units"):
+        calculate(december_bill(billing_month="2026-11"), tariff_for("2026-11", "tariffs"))
+
+
+@pytest.mark.parametrize("changes,missing", [
+    ({"company": "PESCO"}, "duty percent"),
+    ({"protected": True, "units": 150}, "fc_surcharge_rate"),
+])
+def test_2026_file_refuses_where_a_rate_is_not_sourced(changes, missing):
+    with pytest.raises(TariffNotConfigured, match=missing):
+        calculate(december_bill(**changes), tariff_for("2026-12", "tariffs"))
 
 
 def test_model_does_not_decide_protected():
@@ -425,6 +466,6 @@ def test_claims_about_later_adjustments_are_caught(reply, wrong):
 
 
 def test_unfinished_rules_and_sources_are_hidden_from_the_model():
-    rules = usable_rules(RULES.read_text(encoding="utf-8"))
+    rules = usable_rules(RULES.read_text(encoding="utf-8") + "\n- Meter rent: TODO\n")
     assert "Slab pricing" in rules
-    assert not any(word in rules for word in ("TODO", "Source", "S.R.O.", "TV fee"))
+    assert not any(word in rules for word in ("TODO", "Source", "S.R.O.", "Meter rent"))

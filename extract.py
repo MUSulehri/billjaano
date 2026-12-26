@@ -21,7 +21,7 @@ Rules:
 - Use null for anything missing or unreadable. Never guess or calculate.
 - Amounts are plain numbers without commas or currency. "297 CR" is a credit: write -297.
 - billing_month is YYYY-MM.
-- printed.energy is "cost of electricity", printed.fca the fuel price adjustment (FPA),
+- printed.energy is "cost of electricity", printed.fca the fuel price adjustment (FPA or FFCA),
   printed.surcharge the F.C. surcharge, printed.qta the quarterly tariff adjustment,
   Keep minus signs.
 - printed.fca_taxes is the number beside "TOTAL TAXES ON FPA", near the bottom of the government charges.
