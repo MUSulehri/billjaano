@@ -8,8 +8,9 @@ from PIL import Image
 
 import explain
 import extract
-from calculator import TariffNotConfigured, calculate, fill_protected, judge_protected, tariff_for
-from escalate import compare, input_reasons, result_reasons
+from calculator import (TariffNotConfigured, calculate, check_history, fill_protected, judge_protected,
+                        month_after, month_before, tariff_for)
+from escalate import input_reasons, result_reasons
 from explain import RULES, unsupported_numbers, usable_rules
 from extract import parse_bill
 from schema import Bill
@@ -180,18 +181,43 @@ def test_charges_read_from_the_wrong_rows_are_caught():
     assert any("differ from the total by Rs -5.52" in reason for reason in input_reasons(misread))
     correct = shifted_bill(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
                            qta="223.91", duty="404.49", gst="5663", income_tax="2784")
-    assert input_reasons(correct) == ["Bill includes income tax, which is not supported yet"]
+    assert input_reasons(correct) == []
 
 
-def test_real_mepco_bill_matches_the_2026_rates():
-    """Every charge matches. Only the income tax, which is not supported, is left over."""
-    bill = shifted_bill(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
-                        qta="223.91", duty="404.49", gst="5663", income_tax="2784")
-    bill = bill.model_copy(update={"company": "MULTAN ELECTRIC POWER COMPANY", "billing_month": "2026-05",
-                                   "sanctioned_load_kw": Decimal("3"), "duty_exempt": False})
+MEPCO_CHARGES = dict(energy="26742.15", fixed="2025", surcharge="2063.97", fca="-2.13", fca_taxes="-1.03",
+                     qta="223.91", duty="404.49", gst="5663", income_tax="2784")
+
+
+def mepco_bill(**printed):
+    return shifted_bill(**{**MEPCO_CHARGES, **printed}).model_copy(update={
+        "company": "MULTAN ELECTRIC POWER COMPANY", "billing_month": "2026-05",
+        "sanctioned_load_kw": Decimal("3"), "duty_exempt": False})
+
+
+def test_real_mepco_bill_reconciles_with_the_2026_rates():
+    bill = mepco_bill()
     result = calculate(bill, tariff_for("2026-05", "tariffs"))
-    assert all(abs(row["difference"]) <= 1 for row in compare(bill, result) if row["difference"] is not None)
-    assert abs(bill.total_payable - result["total"] - bill.printed.income_tax) <= 1
+    assert input_reasons(bill) == []
+    assert result_reasons(bill, result) == []
+    assert abs(result["lines"]["income_tax"] - 2784) <= 1
+    assert "Rs 675 for each kW of sanctioned load, which is 3 kW. Up to 500 units it is Rs 500 per kW." in result["fixed_note"]
+    june = calculate(june_bill(), tariff_for("2025-06", "tariffs"))
+    assert june["fixed_note"] == "Fixed charge: Rs 200 for the connection. Up to 300 units it is Rs 0."
+
+
+def test_income_tax_is_added_only_when_the_bill_charges_it():
+    """Active taxpayers do not pay it, and the app cannot check who is one."""
+    tariff = tariff_for("2026-05", "tariffs")
+    assert "income_tax" not in calculate(mepco_bill(income_tax=None), tariff)["lines"]
+
+
+@pytest.mark.parametrize("limit,tax", [("2626", "262.60"), ("2626.01", "0.00")])
+def test_income_tax_starts_at_the_official_amount(limit, tax):
+    tariff = {**FAKE, "income_tax": {"percent": 10, "from_amount": limit}}
+    bill = make_bill(printed={"income_tax": "262.60"})
+    assert calculate(bill, tariff)["lines"]["income_tax"] == Decimal(tax)
+    with pytest.raises(TariffNotConfigured, match="income_tax"):
+        calculate(bill, FAKE)
 
 
 def december_bill(**changes):
@@ -407,6 +433,80 @@ def test_a_reply_with_a_problem_gets_one_more_try(monkeypatch, replies, expected
     assert left == []
 
 
+def test_coming_months_are_compared_with_last_year():
+    tariff = tariff_for("2025-06", "tariffs")
+    note = calculate(june_bill(history=history(m2024_07=150, m2024_08=213, m2025_05=149)), tariff)["history_note"]
+    assert "The coming months, one year ago: July 2024 150 units, August 2024 213 units." in note
+    assert "could not be read" not in note
+    note = calculate(june_bill(history=history(m2025_04=200)), tariff)["history_note"]
+    assert "The units for last month, May 2025, could not be read clearly." in note
+    assert "Two months ago, April 2025: 200 units. This month is 139 more than that month." in note
+    assert "coming months" not in note
+
+
+@pytest.mark.parametrize("month,after", [("2025-11", "2025-12"), ("2025-12", "2026-01")])
+def test_month_after_crosses_the_year(month, after):
+    assert month_after(month) == after and month_before(after) == month
+
+
+def past(units, bill, month="2026-04"):
+    return {"month": month, "units": units, "bill": bill}
+
+
+@pytest.mark.parametrize("units,bill,kept", [
+    (23, "11577", False),     # a real misreading: a table line hid the last digit
+    (231, "11577", True), (119, "11638", True), (0, "75", True), (5, "1400", True), (20, None, True),
+])
+def test_months_with_a_lost_digit_are_left_out(units, bill, kept):
+    checked, months = check_history(Bill(billing_month="2026-05", history=[past(units, bill)], previous_units=23))
+    assert months == ([] if kept else ["2026-04"])
+    assert checked.previous_units == (units if kept else None)
+
+
+def referred_reply(monkeypatch, bill, *replies):
+    """Return the reply for a referred bill and everything the model was shown."""
+    left, seen = ["BILL", *replies], []
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(str(messages)) or left.pop(0))
+    result = calculate(bill, tariff_for("2026-05", "tariffs"))
+    return explain.explain("Why?", bill, result, reasons=input_reasons(bill)), seen[1]
+
+
+def test_a_misread_bill_is_discussed_without_its_doubtful_charges(monkeypatch):
+    reply, shown = referred_reply(monkeypatch, mepco_bill(gst="2784", tv_fee="5663"), "You used 639 units.")
+    assert reply == "You used 639 units.\n\n" + explain.NOT_VERIFIED["English"]
+    assert "5663" not in shown and "41.85" in shown and "NOT been verified" in shown
+
+
+def test_a_doubtful_charge_in_a_reply_is_refused(monkeypatch):
+    bill = mepco_bill(gst="2784", tv_fee="5663")
+    assert referred_reply(monkeypatch, bill, "TV fee is Rs 5663.", "It is Rs 5663.")[0] == explain.FALLBACK
+
+
+def test_an_unsupported_bill_is_discussed_without_a_calculation(monkeypatch):
+    bill = mepco_bill().model_copy(update={"pro_rata": True})
+    facts = explain.unverified_facts(bill, None, input_reasons(bill))
+    assert facts["bill_as_read"]["printed"]["energy"] == "26742.15"
+    assert "slab_note" not in facts and facts["why_not_verified"] == ["Pro-rata bill"]
+
+
+def test_adjustments_on_a_referred_bill_come_from_code():
+    misread = mepco_bill(gst="2784", tv_fee="5663")
+    result = calculate(misread, tariff_for("2026-05", "tariffs"))
+    facts = explain.unverified_facts(misread, result, input_reasons(misread))
+    assert "adjustments raised this bill by Rs 221.78" in facts["adjustment_note"]
+    assert facts["why_not_verified"] == ["Some charges could not be read clearly."]
+    printed = explain.unverified_facts(june_bill(pro_rata=True), None, ["Pro-rata bill"])
+    assert "quarterly adjustment lowered this bill by Rs 1170.98" in printed["adjustment_note"]
+
+
+@pytest.mark.parametrize("question,topics", [
+    ("Why is my bill high?", ("fixed charge", "income tax")), ("Fixed charges kyun?", ("income tax",)),
+    ("Income tax kyun laga?", ("fixed charge",)),
+])
+def test_some_facts_are_shown_only_when_asked(question, topics):
+    assert explain.left_out(question) == topics
+
+
 def test_saving_note_uses_the_lower_official_rates():
     tariff = tariff_for("2025-06", "tariffs")
     note = calculate(june_bill(), tariff)["saving_note"]
@@ -463,6 +563,15 @@ def test_questions_are_sorted_by_topic_first(monkeypatch, answers, expected):
 ])
 def test_claims_about_later_adjustments_are_caught(reply, wrong):
     assert explain.predicts_adjustments(reply) is wrong
+
+
+def test_guesses_about_later_adjustments_are_dropped_from_a_reply():
+    reply = ("Use fewer units: up to 300 units the rate is Rs 32.55. Adjustments lowered this bill. "
+             "Next month the adjustments may be different.")
+    kept = explain.without_predictions(reply)
+    assert kept == "Use fewer units: up to 300 units the rate is Rs 32.55. Adjustments lowered this bill."
+    assert explain.without_predictions("Next month the QTA will end.") == ""
+    assert explain.problems("", "", "Why?") == ["The reply is empty."]
 
 
 def test_unfinished_rules_and_sources_are_hidden_from_the_model():

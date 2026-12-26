@@ -4,6 +4,8 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from calculator import adjustment_note, change_note, history_note
+from escalate import gap_reasons
 from llm import chat
 from schema import Bill
 
@@ -18,7 +20,9 @@ Last month's rate per unit is not known. Never state or compare it.
 Answer the question first, with the main reason. If the customer asks why the bill is high and
 change_note is not empty, start with the change from last month, then the rate per unit.
 Mention another charge only if it helps answer the question. Do not list every charge.
-Say what a rule means in plain words. Never write field names such as slab_note, change_note, saving_note, history_note or adjustment_note.
+If the customer asks about the fixed charge, use fixed_note and say that it depends on
+the slab reached. Never say it is the same however many units are used. Otherwise do not mention the fixed charge.
+Say what a rule means in plain words. Never write field names such as slab_note, fixed_note, change_note, saving_note, history_note or adjustment_note.
 Never say the customer was on, lost or left protected rates: a person must check last month's rate.
 adjustment_note says whether the adjustments raised or lowered the bill. Never say otherwise.
 They are not a reason for a high bill when they lowered it.
@@ -27,10 +31,26 @@ Never suggest that one low month brings protected rates back.
 Never say whether this month's adjustments will or will not apply to later bills: that is not known.
 Never promise a reduction of this bill, and never say a reduction is impossible: say a person can review it.
 Answer every part of the question. To compare months, use history_note.
+If a month the customer asks about could not be read clearly, say so, and still compare the other months asked about.
+The last 2 months means last month and two months ago.
+If the customer asks about usage in coming months, say it cannot be predicted, then give the units of the coming
+months one year ago from history_note as a guide, and say if they were higher or lower than this month.
+Never agree with a customer's guess about later usage or weather.
 Write months by name, such as June 2024.
 Reply in at most 5 short sentences, all in the language named after the question.
 If the question is about the bill but CONTEXT does not answer it, say a person needs to check."""
 
+UNVERIFIED = """
+This bill has NOT been verified. Its figures were read from a photo and may be wrong.
+Never say that the bill or a charge is correct, wrong or too much.
+If there is no adjustment_note, do not mention adjustments.
+Do not tell the customer to check the photo or to add up the charges.
+If CONTEXT does not have a figure the customer asks about, say a person needs to check it on the bill.
+Use why_not_verified only if the customer asks why the bill needs checking, and put it in plain words."""
+NOT_VERIFIED = {
+    "English": "Note: this bill has not been verified yet. A person needs to check it.",
+    "Roman Urdu": "Note: Is bill ki abhi tasdeeq nahi hui. Aik shakhs ko isay check karna hoga.",
+}
 OFF_TOPIC = {
     "English": "I can only help with questions about this electricity bill.",
     "Roman Urdu": "Main sirf is bijli ke bill ke baare mein madad kar sakta hoon.",
@@ -83,8 +103,16 @@ def predicts_adjustments(text: str) -> bool:
     return any(ADJUSTMENT.search(s) and LATER.search(s) for s in sentences)
 
 
+SENTENCE = re.compile(r"(?:[^.!?\n]|\.(?=\d))+[.!?\n]*\s*")
+
+
+def without_predictions(reply: str) -> str:
+    """Drop sentences that guess at later adjustments. Asking the model again often repeats them."""
+    return "".join(s for s in SENTENCE.findall(reply) if not predicts_adjustments(s)).strip()
+
+
 def problems(reply: str, context: str, question: str) -> list[str]:
-    found = []
+    found = [] if reply.strip() else ["The reply is empty."]
     numbers = unsupported_numbers(reply, context)
     if numbers:
         found.append("These numbers are not in CONTEXT: " + ", ".join(sorted(str(n) for n in numbers)) + ".")
@@ -106,7 +134,35 @@ def topic_of(question: str) -> str:
     return next((topic for topic in ("OTHER", "MIXED") if topic in answer.upper()), "BILL")
 
 
-def explain(question: str, bill: Bill, result: dict, rules: str | None = None) -> str:
+# Models bring these up unasked and then get them wrong, so they see them only when the question is about them.
+ONLY_IF_ASKED = {"fixed charge": re.compile(r"fix"), "income tax": re.compile(r"tax|filer|list")}
+
+
+def left_out(question: str) -> tuple[str, ...]:
+    return tuple(topic for topic, asked in ONLY_IF_ASKED.items() if not asked.search(question.lower()))
+
+
+def unverified_facts(bill: Bill, result: dict | None, reasons: list[str]) -> dict:
+    """What a reply may use when the bill is referred. Figures known to be doubtful are left out."""
+    read = bill.model_dump(mode="json")
+    facts = {"bill_as_read": read, "why_not_verified": reasons,
+             "change_note": change_note(bill), "history_note": history_note(bill)}
+    gap = gap_reasons(bill)
+    if gap:
+        # Some charge was misread and nobody knows which, but the official rates for these units still hold.
+        read.pop("printed")
+        facts["why_not_verified"] = [r for r in reasons if r not in gap] + ["Some charges could not be read clearly."]
+        if result:
+            facts.update({name: result[name] for name in
+                          ("slab_note", "fixed_note", "change_note", "saving_note", "adjustment_note")})
+    elif None not in (bill.printed.fca, bill.printed.qta):
+        facts["adjustment_note"] = adjustment_note(bill.printed.fca, bill.printed.qta)
+    return facts
+
+
+def explain(question: str, bill: Bill, result: dict | None, rules: str | None = None,
+            reasons: list[str] | None = None) -> str:
+    """reasons says why the bill is referred. With it, the reply is limited and marked as not verified."""
     language = language_of(question)
     topic = topic_of(question)
     if topic == "OTHER":
@@ -118,20 +174,27 @@ def explain(question: str, bill: Bill, result: dict, rules: str | None = None) -
     if not talks_about_protected(question):
         # Models tend to claim a customer lost or can regain protected rates, which nobody has checked.
         rules = "\n".join(line for line in rules.splitlines() if not talks_about_protected(line))
-    facts = {"bill": bill.model_dump(mode="json"), "calculation": result}
+    skip = left_out(question)
+    rules = "\n".join(line for line in rules.splitlines() if not line.lower().startswith(tuple(f"- {t}" for t in skip)))
+    if result and "fixed charge" in skip:
+        result = {**result, "fixed_note": ""}
+    facts = (unverified_facts(bill, result, reasons) if reasons
+             else {"bill": bill.model_dump(mode="json"), "calculation": result})
     context = json.dumps(facts, default=str) + "\n\nRULES:\n" + rules
-    messages = [{"role": "system", "content": SYSTEM},
+    messages = [{"role": "system", "content": SYSTEM + (UNVERIFIED if reasons else "")},
                 {"role": "user", "content": f"CONTEXT:\n{context}\n\nQUESTION:\n{question}\n\n"
                                             f"REPLY LANGUAGE: {language}"}]
-    reply = chat(messages, max_tokens=500)
+    reply = without_predictions(chat(messages, max_tokens=500))
     wrong = problems(reply, context, question)
     if wrong:
         # One more try, checked just as strictly.
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": " ".join(wrong) + f" Write the whole reply again in {language}, "
                       "without them and without calculating anything."}]
-        reply = chat(messages, max_tokens=500)
+        reply = without_predictions(chat(messages, max_tokens=500))
         wrong = problems(reply, context, question)
     if wrong:
         return FALLBACK
+    if reasons:
+        reply = f"{reply.strip()}\n\n{NOT_VERIFIED[language]}"
     return f"{reply.strip()}\n\n{OFF_TOPIC[language]}" if topic == "MIXED" else reply

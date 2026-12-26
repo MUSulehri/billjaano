@@ -4,8 +4,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from calculator import TariffNotConfigured, calculate, fill_protected, tariff_for
-from escalate import compare, input_reasons, result_reasons
+from calculator import TariffNotConfigured, calculate, check_history, fill_protected, month_name, tariff_for
+from escalate import compare, gap_reasons, input_reasons, result_reasons
 from explain import explain
 from extract import TOO_SMALL, extract_bill, is_small
 from schema import Bill
@@ -49,20 +49,35 @@ bill, judged = fill_protected(bill, TARIFFS)
 if judged and bill.protected is not None:
     st.info(f"{'Protected' if bill.protected else 'Not protected'}. {judged}")
 
+bill, doubtful = check_history(bill)
+if doubtful:
+    st.info("Check these months in the history against the photo: " + ", ".join(map(month_name, doubtful))
+            + ". The bill is too large for the units, so a digit may be missing. They are left out of the "
+              "comparisons until corrected.")
+
 reasons = input_reasons(bill, judged)
+# If the only problem is that the charges do not add up, still calculate, to show which figures look wrong.
+misread = bool(reasons) and reasons == gap_reasons(bill)
 result = None
-if not reasons:
+if misread or not reasons:
     try:
         result = calculate(bill, tariff_for(bill.billing_month, TARIFFS))
-        reasons = result_reasons(bill, result)
+        reasons = reasons or result_reasons(bill, result)
     except (TariffNotConfigured, ValueError) as error:
-        reasons = [str(error)]
+        reasons.append(str(error))
 
 if result:
     st.subheader("Printed and calculated charges")
-    st.table([{k: "-" if v is None else str(v) for k, v in row.items()}
-              for row in compare(bill, result)])
+    rows = compare(bill, result)
+    payable = bill.total_payable - bill.arrears
+    rows.append({"charge": "total", "printed": payable, "calculated": result["total"],
+                 "difference": payable - result["total"]})
+    st.table([{k: "-" if v is None else str(v) for k, v in row.items()} for row in rows])
+    if misread:
+        st.info("Check the rows with a large difference against the photo. Type what the photo shows, not the "
+                "calculated amount. Also check units, fca_units and sanctioned_load_kw, which the calculation uses.")
     st.write(result["slab_note"])
+    st.write(result["fixed_note"])
     st.write(result["fca_note"])
     if result["change_note"]:
         st.write(result["change_note"])
@@ -73,9 +88,15 @@ if reasons:
     st.warning("Refer to a person:\n\n" + "\n".join(f"- {r}" for r in reasons))
 else:
     st.success("The bill reconciles with the tariff file.")
+
+# A referred bill can still be discussed once it has been read, but every reply says it is not verified.
+if not reasons or (bill.billing_month and bill.units is not None):
+    if reasons:
+        st.caption("You can still ask about this bill. Replies leave out doubtful figures and say that the bill "
+                   "needs checking.")
     question = st.text_input("Customer's question")
     if question and st.button("Draft reply"):
         try:
-            st.write(explain(question, bill, result))
+            st.write(explain(question, bill, result, reasons=reasons))
         except Exception as error:
             st.error(f"Could not draft a reply: {error}")

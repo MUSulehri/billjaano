@@ -121,6 +121,11 @@ def _effect(name, amount):
     return f"The {name} {'lowered' if amount < 0 else 'raised'} this bill by Rs {abs(amount)}."
 
 
+def adjustment_note(fca, qta) -> str:
+    return " ".join([_effect("fuel adjustment", fca), _effect("quarterly adjustment", qta),
+                     _effect("total of these two adjustments", fca + qta)])
+
+
 def _change(name, before, now):
     if now == before:
         return f"{name}: {now}, the same as last month."
@@ -128,13 +133,39 @@ def _change(name, before, now):
     return f"{name}: {before} last month, {now} this month, {abs(now - before)} {word}."
 
 
-def change_note(bill: Bill, tariff: dict) -> str:
-    """Compare with last month, so the model never has to subtract."""
+def month_before(month: str) -> str:
+    year, number = int(month[:4]), int(month[5:7])
+    return f"{year - 1}-12" if number == 1 else f"{year}-{number - 1:02d}"
+
+
+def month_after(month: str) -> str:
+    year, number = int(month[:4]), int(month[5:7])
+    return f"{year + 1}-01" if number == 12 else f"{year}-{number + 1:02d}"
+
+
+def check_history(bill: Bill):
+    """Leave out months whose bill is far too big for their units, usually a lost digit. Return (bill, months)."""
+    def doubtful(units, amount):
+        return None not in (units, amount) and amount >= 3000 and amount > 200 * units
+
+    months = [row.month for row in bill.history if doubtful(row.units, row.bill)]
+    update = {"history": [row for row in bill.history if row.month not in months]}
+    # Last month's figures follow the table, so correcting a row is enough.
+    last = next((row for row in bill.history if bill.billing_month and row.month == month_before(bill.billing_month)),
+                None)
+    units, amount = (last.units, last.bill) if last else (bill.previous_units, bill.previous_total)
+    if doubtful(units, amount):
+        units = amount = None
+    return bill.model_copy(update={**update, "previous_units": units, "previous_total": amount}), months
+
+
+def change_note(bill: Bill, tariff: dict | None = None) -> str:
+    """Compare with last month, so the model never has to subtract. Without a tariff, leave out the rates."""
     notes = []
     if None not in (bill.previous_units, bill.units):
         notes.append(_change("Units", bill.previous_units, bill.units))
-        slabs = tariff["slabs"]["unprotected"]
-        index = _slab_index(slabs, bill.units, "unprotected")
+        slabs = tariff["slabs"]["unprotected"] if tariff else []
+        index = _slab_index(slabs, bill.units, "unprotected") if tariff else 0
         if not bill.protected and index and bill.previous_units <= slabs[index - 1]["up_to"]:
             notes.append(f"This month is above {slabs[index - 1]['up_to']} units, so every unit is charged "
                          f"at Rs {slabs[index]['rate']}.")
@@ -179,6 +210,21 @@ def history_note(bill: Bill) -> str:
             word = "more" if bill.units >= row.units else "fewer"
             notes.append(f"Same month last year, {month_name(year_ago)}: {row.units} units. This month is "
                          f"{abs(bill.units - row.units)} {word} than that month.")
+    units = {row.month: row.units for row in rows}
+    last = month_before(bill.billing_month)
+    if last not in units:
+        notes.append(f"The units for last month, {month_name(last)}, could not be read clearly.")
+    earlier = month_before(last)
+    if earlier in units:
+        word = "more" if bill.units >= units[earlier] else "fewer"
+        notes.append(f"Two months ago, {month_name(earlier)}: {units[earlier]} units. This month is "
+                     f"{abs(bill.units - units[earlier])} {word} than that month.")
+    # Nobody can know later usage, but the same months last year are a fair guide.
+    first = month_after(year_ago)
+    coming = [m for m in (first, month_after(first)) if m in units]
+    if coming:
+        notes.append("The coming months, one year ago: "
+                     + ", ".join(f"{month_name(m)} {units[m]} units" for m in coming) + ".")
     return " ".join(notes)
 
 
@@ -196,7 +242,7 @@ def saving_note(bill: Bill, tariff: dict) -> str:
 
 
 def calculate(bill: Bill, tariff: dict) -> dict:
-    """Return {"lines": {name: Decimal}, "total": Decimal, "slab_note": str, "fca_note": str,
+    """Return {"lines": {name: Decimal}, "total": Decimal, "slab_note": str, "fixed_note": str, "fca_note": str,
     "change_note": str, "saving_note": str, "history_note": str, "adjustment_note": str}."""
     month = (tariff.get("adjustments") or {}).get(bill.billing_month) or {}
     # A forward-looking fuel charge applies to this month's units, so no earlier month is needed.
@@ -217,7 +263,14 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     energy, note = _energy(slabs, bill.units, category)
 
     fixed = _number(slab["fixed"], f"{category} fixed charge {index + 1}")
-    if tariff["fixed_charge_basis"] == "per_kw":
+    per_kw = tariff["fixed_charge_basis"] == "per_kw"
+    fixed_note = f"Fixed charge: Rs {fixed} " + (
+        f"for each kW of sanctioned load, which is {bill.sanctioned_load_kw} kW." if per_kw else "for the connection.")
+    # The nearest lower amount, so a reply never says usage makes no difference.
+    lower = next((s for s in reversed(slabs[:index]) if s["fixed"] is not None and s["fixed"] < slab["fixed"]), None)
+    if lower:
+        fixed_note += f" Up to {lower['up_to']} units it is Rs {lower['fixed']}{' per kW' if per_kw else ''}."
+    if per_kw:
         fixed *= bill.sanctioned_load_kw
     elif tariff["fixed_charge_basis"] != "per_connection":
         raise TariffNotConfigured("fixed_charge_basis must be per_kw or per_connection")
@@ -264,10 +317,17 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     no_tv_fee = bill.printed.tv_fee == 0
     lines["tv_fee"] = _money(Decimal("0") if no_tv_fee else _number(tariff.get("tv_fee"), "tv_fee"))
 
+    # Active taxpayers are exempt and the app cannot check that, so follow whether the bill charges it.
+    if bill.printed.income_tax:
+        rule = tariff.get("income_tax") or {}
+        amount = sum(lines.values(), Decimal("0"))
+        rate = _number(rule.get("percent"), "income_tax percent") / 100
+        due = amount >= _number(rule.get("from_amount"), "income_tax from_amount")
+        lines["income_tax"] = _money(amount * rate) if due else Decimal("0.00")
+
     return {"lines": lines, "total": sum(lines.values(), Decimal("0")), "slab_note": note,
+            "fixed_note": fixed_note,
             "fca_note": fca_note, "change_note": change_note(bill, tariff),
             "saving_note": saving_note(bill, tariff),
             "history_note": history_note(bill),
-            "adjustment_note": _effect("fuel adjustment", lines["fca"]) + " "
-                               + _effect("quarterly adjustment", lines["qta"]) + " "
-                               + _effect("total of these two adjustments", lines["fca"] + lines["qta"])}
+            "adjustment_note": adjustment_note(lines["fca"], lines["qta"])}

@@ -8,7 +8,7 @@
   Source: note under the same schedules ("only protected residential consumers will be given the benefit of one previous slab").
 - Fixed charge on bills up to January 2026: a monthly amount per connection, not per unit. For homes under 5 kW it starts above 300 units.
   Source: same schedules, column A.
-- Fixed charge on bills from March 2026: a monthly amount for each kW of sanctioned load, in every slab. Using fewer units lowers it only if the home drops to a slab with a lower fixed charge.
+- Fixed charge under the rates that began on 12 February 2026: a monthly amount for each kW of sanctioned load, not for each unit. The amount per kW is lower for homes that stay in a lower slab.
   Source: S.R.O. 279(I)/2026, Annex-A-1, column B.
 - Fuel adjustment: NEPRA corrects the fuel cost of an earlier month. It is charged on the units used in that earlier month.
   Source: NEPRA FCA decisions of 5 June 2025 and 9 July 2025.
@@ -18,6 +18,8 @@
   Source: S.R.O. 488(I)/2025 and S.R.O. 769 (May 2025).
 - GST: a federal sales tax of 18 percent.
   Source: Sales Tax Act 1990, section 3(1), as amended to 30 June 2024.
+- Income tax: a federal tax of 7.5 percent of the whole bill, charged to homes when the monthly bill is Rs 25000 or more. Customers on the Active Taxpayers' List do not pay it. A person must check whether a customer is on the list.
+  Source: Income Tax Ordinance 2001, section 235 and First Schedule, Part IV, Division IV(2).
 - Electricity duty: a provincial tax. In Punjab it is 1.5 percent of the per-unit charges for homes.
   Source: Punjab Finance Act 1964, section 13 and Fifth Schedule.
 - TV fee: no longer charged on electricity bills from July 2025.

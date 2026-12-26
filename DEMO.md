@@ -14,7 +14,7 @@ rates, and drafts a reply for the helpdesk agent. If it cannot verify a bill, it
 1. Upload the photo and click **Read bill**.
 2. Compare the fields with the photo. Check these first: `units` 339, `fca_units` 200, `arrears` 0,
    `total_payable` 14983. Correct any mistake in the box and press Ctrl+Enter.
-3. Show the table: all nine charges match to within Rs 1.
+3. Show the table: all nine charges and the total match to within Rs 1.
 4. Point out **Not protected**: the app decided this from the 339 units, not the AI model.
 5. Ask these questions:
 
@@ -28,10 +28,11 @@ rates, and drafts a reply for the helpdesk agent. If it cannot verify a bill, it
 
 Wording changes each time. Read each reply before showing it as correct.
 
-## 2. A bill it refuses to explain: GEPCO, July 2025
+## 2. A bill it refuses to confirm: GEPCO, July 2025
 1. Upload the photo and click **Read bill**.
-2. The app says **Refer to a person: Pro-rata bill**, and there is no question box.
+2. The app says **Refer to a person: Pro-rata bill**, and shows no calculation.
 3. Explain why: this bill mixes June and July rates, so checking it against July rates alone would be wrong.
+4. You can still ask a question. The reply ends with a note that the bill has not been verified.
 
 ## 3. A photo it refuses to read: GEPCO, April 2017
 1. Upload the photo. It is only 408 pixels wide.
@@ -45,7 +46,7 @@ Wording changes each time. Read each reply before showing it as correct.
 - **Can a reply still be wrong?** Yes. It can use a correct number in the wrong way, so an agent reads every draft.
 - **Where do the rates come from?** NEPRA and government notifications, listed in `tariffs/`. The Rs 3.23 surcharge
   comes from a NEPRA report, because its notification has not been found yet.
-- **Which bills work today?** Unprotected homes under 5 kW, with no arrears or income tax: June 2025 bills without duty
+- **Which bills work today?** Unprotected homes under 5 kW, with no arrears: June 2025 bills without duty, income tax
   or TV fee, and March to December 2026 bills from LESCO, FESCO, GEPCO and MEPCO. Other bills are referred to a person.
   For 2026, the rates were checked against one real bill (MEPCO, May).
 - **Is customer data safe?** The photo goes to a hosted AI model, so it must be redacted first.

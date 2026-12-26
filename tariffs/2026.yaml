@@ -10,8 +10,10 @@ source: >
   fc_surcharge_rate: NEPRA State of Industry Report 2025. The SRO itself is still to be found.
   duty: Punjab Finance Act 1964, section 13 and Fifth Schedule (domestic, on the per-unit charges).
   gst: Sales Tax Act 1990, section 3(1), as amended to 30 June 2024 (FBR).
+  income_tax: Income Tax Ordinance 2001, section 235 and First Schedule, Part IV, Division IV(2), as amended
+  to 20 February 2026 and to 30 June 2026 (FBR). On the bill including GST. Active taxpayers are exempt.
   tv_fee: ended from July 2025, per the Power Division's one-year report (APP). The notification was not seen.
-  Surcharge, duty, GST and no TV fee were also checked against one real MEPCO bill for May 2026.
+  Surcharge, duty, GST, income tax and no TV fee were also checked against one real MEPCO bill for May 2026.
   A search in December 2026 found no later change to the surcharge or GST, but no later bill was checked.
 effective_from: "2026-03"
 effective_to: "2026-12"      # new yearly rates are due in January 2027
@@ -49,4 +51,5 @@ fc_surcharge_rate: {protected: null, unprotected: "3.23"}   # the report says so
 # Do not list fca here: its taxes are calculated as a separate line.
 duty: {percent: {LESCO: "1.5", FESCO: "1.5", GEPCO: "1.5", MEPCO: "1.5"}, base: [energy, qta]}   # Punjab only
 gst:  {percent: 18, base: [energy, fixed, surcharge, qta, duty]}
+income_tax: {percent: "7.5", from_amount: 25000}   # used only if the bill charges it
 tv_fee: 0

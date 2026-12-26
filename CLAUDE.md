@@ -12,7 +12,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 ## Rules
 - The LLM never does arithmetic. All money is `Decimal` in `calculator.py`.
 - Never invent a tariff rate. Values in `tariffs/` come from official notifications, with the source.
-- Unsupported or unreconciled bills are referred to a person, not explained as fact.
+- Unsupported or unreconciled bills are referred to a person, not explained as fact. Questions about them can be
+  answered, but doubtful figures are left out and every reply says the bill is not verified.
 - Never commit or copy personal data from bills (name, address, CNIC, consumer ID, reference or
   meter numbers, barcodes). Do not open unredacted bills.
 - Add or update a test with every calculator change. Tolerance is Rs 1.
@@ -23,8 +24,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - `tariffs/2025-06.yaml` reconciles one real FESCO bill (unprotected, duty NA). Protected homes, duty percent
   and TV fee are null there, so those bills are referred. The surcharge SRO is still to be found.
 - `tariffs/2025-07.yaml` has official slabs, FCA and QTA; surcharge, duty, GST and TV fee need sources.
-- `tariffs/2026.yaml` covers March to December 2026. It matches every charge on one real MEPCO bill (May 2026)
-  except income tax, which is not supported. Duty is Punjab only; the protected surcharge is null.
+- `tariffs/2026.yaml` covers March to December 2026. It reconciles one real MEPCO bill (May 2026) once its
+  misread charges are corrected by hand. Income tax is calculated only if the bill charges it. Duty is Punjab only; the protected surcharge is null.
   December uses a new fuel charge on the current month's units, not yet checked against a real bill.
 - See DEMO.md for the demo run-through.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
