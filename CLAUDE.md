@@ -28,6 +28,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
   misread charges are corrected by hand. Income tax is calculated only if the bill charges it. Duty is Punjab only; the protected surcharge is null.
   December uses a new fuel charge on the current month's units, not yet checked against a real bill.
 - See DEMO.md for the demo run-through.
+- `app.py` is a chat screen. The bill check is the first reply; changing a field clears the earlier answers.
+  Follow-ups are first rewritten as full questions (`standalone` in `explain.py`), then checked like any other.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
   has been tried on one bill, in English and Roman Urdu.
 - The model provider is fixed (`HF_PROVIDER`, default parasail): in testing DeepInfra lost history rows.

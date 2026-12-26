@@ -71,6 +71,16 @@ Exam marks, weather, politics, jokes and coding are unrelated."""
 BILL_PART = """This message mixes an electricity bill question with something unrelated.
 Copy only the parts about the electricity bill or usage, in the customer's own words and language.
 Leave out everything else. Do not answer it and do not add anything."""
+STANDALONE = """A customer is chatting with an electricity bill helpdesk.
+Rewrite their NEW MESSAGE so that it makes sense without the earlier chat, in the language named after it.
+Name the subject it is still about: the bill, units, a tax, protected rates and so on. Never answer it or add facts.
+Examples, after a chat about a high bill: "kyun?" becomes "Mera bill itna zyada kyun aya hai?",
+"aur kam kaise hoga?" becomes "Mera bill kam kaise hoga?", and "and last month?" becomes "How was my bill last month?".
+After a chat about protected rates: "what if I do it for longer?" becomes "Will I get protected rates if I do it for longer?".
+If it names its own subject, or starts a new one such as the weather, return it unchanged. Return only the message."""
+THANKS = re.compile(r"\W*((ok(ay)?|theek hai|acha|great)\W+)?(thanks?( you)?( so much| a lot)?|thx|shukriya|shukria|bohat shukriya|meherbani)\W*",
+                    re.IGNORECASE)
+WELCOME = "You're welcome. Is there anything else about this bill?"
 FALLBACK = "I could not produce a verified answer. Please refer this bill to a person."
 
 
@@ -134,6 +144,24 @@ def topic_of(question: str) -> str:
     return next((topic for topic in ("OTHER", "MIXED") if topic in answer.upper()), "BILL")
 
 
+def standalone(question: str, earlier: list[tuple[str, str]]) -> str:
+    """Fill in what a follow-up such as "why?" refers to, so it can be sorted and checked like any question."""
+    if not earlier:
+        return question
+    # A follow-up can be one word, so one Roman Urdu word is enough here.
+    urdu = any(word in ROMAN_URDU for word in re.findall(r"[a-z]+", question.lower()))
+    notes = (*NOT_VERIFIED.values(), *OFF_TOPIC.values())
+    lines = []
+    for asked, reply in earlier[-3:]:
+        for note in notes:
+            reply = reply.replace(note, "")
+        lines += [f"Customer: {asked}", f"Helpdesk: {reply.strip()}"]
+    return chat([{"role": "system", "content": STANDALONE},
+                 {"role": "user", "content": "EARLIER CHAT:\n" + "\n".join(lines) + f"\n\nNEW MESSAGE:\n{question}"
+                                             f"\n\nLANGUAGE: {'Roman Urdu' if urdu else 'English'}"}],
+                max_tokens=200).strip() or question
+
+
 # Models bring these up unasked and then get them wrong, so they see them only when the question is about them.
 ONLY_IF_ASKED = {"fixed charge": re.compile(r"fix"), "income tax": re.compile(r"tax|filer|list")}
 
@@ -161,8 +189,12 @@ def unverified_facts(bill: Bill, result: dict | None, reasons: list[str]) -> dic
 
 
 def explain(question: str, bill: Bill, result: dict | None, rules: str | None = None,
-            reasons: list[str] | None = None) -> str:
-    """reasons says why the bill is referred. With it, the reply is limited and marked as not verified."""
+            reasons: list[str] | None = None, earlier: list[tuple[str, str]] | None = None) -> str:
+    """reasons says why the bill is referred. With it, the reply is limited and marked as not verified.
+    earlier holds the questions and replies so far, so that follow-ups work."""
+    if THANKS.fullmatch(question):
+        return WELCOME
+    question = standalone(question, earlier or [])
     language = language_of(question)
     topic = topic_of(question)
     if topic == "OTHER":

@@ -489,6 +489,25 @@ def test_an_unsupported_bill_is_discussed_without_a_calculation(monkeypatch):
     assert "slab_note" not in facts and facts["why_not_verified"] == ["Pro-rata bill"]
 
 
+def test_a_follow_up_is_completed_before_it_is_sorted(monkeypatch):
+    left, seen = ["Why is my bill high?", "BILL", "You used 339 units."], []
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(messages[-1]["content"]) or left.pop(0))
+    bill = june_bill()
+    earlier = [("Is my bill high?", "Yes.\n\n" + explain.NOT_VERIFIED["English"])]
+    reply = explain.explain("why?", bill, calculate(bill, tariff_for("2025-06", "tariffs")), earlier=earlier)
+    assert reply == "You used 339 units."
+    assert seen[0].endswith("LANGUAGE: English")
+    assert "Is my bill high?" in seen[0] and "not been verified" not in seen[0]
+    assert seen[1] == "Why is my bill high?" and "QUESTION:\nWhy is my bill high?" in seen[2]
+
+
+@pytest.mark.parametrize("message,polite", [
+    ("Thanks!", True), ("ok thank you so much", True), ("shukriya", True), ("Thanks, but why is it so high?", False),
+])
+def test_thanks_gets_a_polite_reply_without_the_model(message, polite):
+    assert (explain.THANKS.fullmatch(message) is not None) is polite
+
+
 def test_adjustments_on_a_referred_bill_come_from_code():
     misread = mepco_bill(gst="2784", tv_fee="5663")
     result = calculate(misread, tariff_for("2026-05", "tariffs"))

@@ -3,5 +3,5 @@ pillow
 pydantic>=2
 PyYAML
 python-dotenv
-streamlit
+streamlit>=1.65
 pytest

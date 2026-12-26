@@ -11,12 +11,12 @@ rates, and drafts a reply for the helpdesk agent. If it cannot verify a bill, it
 - [ ] Keep screenshots of all three results in case the internet fails.
 
 ## 1. A bill that checks out: FESCO, June 2025
-1. Upload the photo and click **Read bill**.
-2. Compare the fields with the photo. Check these first: `units` 339, `fca_units` 200, `arrears` 0,
+1. Attach the photo with the **+** in the chat box and send it. Reading takes about 20 seconds.
+2. Compare the fields on the left with the photo. Check these first: `units` 339, `fca_units` 200, `arrears` 0,
    `total_payable` 14983. Correct any mistake in the box and press Ctrl+Enter.
-3. Show the table: all nine charges and the total match to within Rs 1.
+3. Open **Printed and calculated charges**: all nine charges and the total match to within Rs 1.
 4. Point out **Not protected**: the app decided this from the 339 units, not the AI model.
-5. Ask these questions:
+5. Ask these questions in the chat box:
 
 | Ask | What the reply should say |
 |---|---|
@@ -26,17 +26,18 @@ rates, and drafts a reply for the helpdesk agent. If it cannot verify a bill, it
 | If I use 150 units next month will I be protected again? | No, it takes 6 months in a row |
 | Kal ka mosam kaisa hoga? | It only helps with this bill |
 
+Follow-ups such as "aur kam kaise hoga?" work too. Changing a field clears the earlier answers.
 Wording changes each time. Read each reply before showing it as correct.
 
 ## 2. A bill it refuses to confirm: GEPCO, July 2025
-1. Upload the photo and click **Read bill**.
+1. Click **New bill**, then attach the photo and send it.
 2. The app says **Refer to a person: Pro-rata bill**, and shows no calculation.
 3. Explain why: this bill mixes June and July rates, so checking it against July rates alone would be wrong.
 4. You can still ask a question. The reply ends with a note that the bill has not been verified.
 
 ## 3. A photo it refuses to read: GEPCO, April 2017
-1. Upload the photo. It is only 408 pixels wide.
-2. The app says it is **too small to read safely**, and **Read bill** is disabled. Nothing is sent to the AI model.
+1. Attach the photo and send it. It is only 408 pixels wide.
+2. The app says it is **too small to read safely**. Nothing is sent to the AI model.
 3. Explain why: in testing, the model read this photo as 80 units instead of 50, and as a bill to pay instead of
    a credit. The wrong figures looked believable, so the app does not take the chance.
 
