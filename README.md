@@ -1,5 +1,7 @@
 # BillJaano (prototype)
 
+**Live demo:** https://billjaano.streamlit.app/ (access code on request)
+
 Reads a redacted electricity bill, recalculates it in code and drafts a reply for a helpdesk agent.
 Scope: residential (A-1) bills from government DISCOs. Everything else is referred to a person.
 
