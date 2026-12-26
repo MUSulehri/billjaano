@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from calculator import TariffNotConfigured, calculate, load_tariff
+from calculator import TariffNotConfigured, calculate, load_tariff, tariff_for
 from escalate import input_reasons, result_reasons
 from explain import unsupported_numbers
 from extract import parse_bill
@@ -55,6 +55,31 @@ def test_unfilled_tariff_refuses_to_calculate():
         calculate(make_bill(), load_tariff("tariffs/2026.yaml"))
 
 
+def write_tariff(folder, name, start, end):
+    (folder / name).write_text(f'effective_from: "{start}"\neffective_to: {end}\n', encoding="utf-8")
+
+
+def test_tariff_file_is_picked_by_billing_month(tmp_path):
+    write_tariff(tmp_path, "a.yaml", "2000-01", '"2000-06"')
+    write_tariff(tmp_path, "b.yaml", "2000-07", "null")
+    assert tariff_for("2000-06", tmp_path)["effective_from"] == "2000-01"
+    assert tariff_for("2000-07", tmp_path)["effective_from"] == "2000-07"
+    with pytest.raises(TariffNotConfigured, match="No tariff file"):
+        tariff_for("1999-12", tmp_path)
+
+
+def test_overlapping_tariff_files_are_refused(tmp_path):
+    write_tariff(tmp_path, "a.yaml", "2000-01", "null")
+    write_tariff(tmp_path, "b.yaml", "2000-07", "null")
+    with pytest.raises(TariffNotConfigured, match="More than one"):
+        tariff_for("2000-08", tmp_path)
+
+
+def test_unfilled_tariff_file_is_never_picked():
+    with pytest.raises(TariffNotConfigured):
+        tariff_for("2026-01", "tariffs")
+
+
 def test_total_gap_is_referred():
     bill = make_bill(total_payable="2316")
     assert result_reasons(bill, calculate(bill, FAKE)) == ["Rs -310.00 of the total is unverified"]
@@ -67,11 +92,21 @@ def test_matching_total_is_not_referred():
 
 
 @pytest.mark.parametrize("changes", [
-    {"arrears": 50}, {"solar_net_metering": True}, {"company": "K-Electric"},
+    {"arrears": 50}, {"solar_net_metering": True}, {"pro_rata": True}, {"company": "K-Electric"},
     {"tariff_code": "A-2"}, {"previous_reading": 0, "present_reading": 10}, {"units": None},
 ])
 def test_hard_cases_are_referred(changes):
     assert input_reasons(make_bill(**changes))
+
+
+@pytest.mark.parametrize("company", ["KE", "K-Electric", "K-Electric Limited", "K. ELECTRIC LTD.", "KE Ltd"])
+def test_every_k_electric_name_is_referred(company):
+    assert input_reasons(make_bill(company=company)) == ["K-Electric bills are not supported yet"]
+
+
+@pytest.mark.parametrize("company", ["GEPCO", "GUJRANWALA ELECTRIC POWER COMPANY", "SUKKUR ELECTRIC POWER COMPANY"])
+def test_other_company_names_are_accepted(company):
+    assert input_reasons(make_bill(company=company)) == []
 
 
 def test_new_figures_in_a_reply_are_caught():
@@ -80,8 +115,8 @@ def test_new_figures_in_a_reply_are_caught():
 
 
 def test_model_output_is_parsed():
-    bill = parse_bill('```json\n{"units": 150, "arrears": null, "printed": null}\n```')
-    assert bill.units == 150 and bill.arrears == 0
+    bill = parse_bill('```json\n{"units": 150, "arrears": null, "pro_rata": null, "printed": null}\n```')
+    assert bill.units == 150 and bill.arrears == 0 and bill.pro_rata is False
 
 
 # Rates read off one real GEPCO bill for July 2025, with personal details left out.
@@ -106,3 +141,20 @@ def test_real_gepco_bill_reconciles():
                          "tv_fee": "0"})
     assert input_reasons(bill) == []
     assert result_reasons(bill, calculate(bill, JULY_2025)) == []
+
+
+def test_real_gepco_bill_uses_blended_rates():
+    """Its rates are 80% June and 20% July, so it is a pro-rata bill, not a plain July one."""
+    june, july = Decimal("0.8"), Decimal("0.2")
+    official = tariff_for("2025-07", "tariffs")
+    july_rate = Decimal(official["slabs"]["unprotected"][3]["rate"])
+    july_qta = Decimal(official["adjustments"]["2025-07"]["qta_rate"])
+    # June: 39.15 (derived, not yet read from an SRO) less the 1.71 subsidy; both QTAs ran in June.
+    assert june * Decimal("37.44") + july * july_rate == Decimal("37.55")
+    assert round(june * (july_qta + Decimal("-1.9004")) + july * july_qta, 4) == Decimal("-3.0741")
+
+
+def test_july_2025_file_refuses_until_every_rate_is_sourced():
+    bill = make_bill(billing_month="2025-07", protected=False, units=311)
+    with pytest.raises(TariffNotConfigured, match="fc_surcharge_rate"):
+        calculate(bill, tariff_for("2025-07", "tariffs"))

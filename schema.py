@@ -39,3 +39,4 @@ class Bill(BaseModel):
     previous_units: Optional[int] = Field(None, ge=0)
     previous_total: Optional[Decimal] = None
     solar_net_metering: bool = False
+    pro_rata: bool = Field(False, description="Bill is marked pro-rata, so its rates or units may be blended")

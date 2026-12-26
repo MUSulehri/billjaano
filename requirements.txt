@@ -1,5 +1,6 @@
 huggingface_hub
 pydantic>=2
 PyYAML
+python-dotenv
 streamlit
 pytest

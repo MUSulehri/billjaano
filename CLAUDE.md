@@ -19,13 +19,13 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 
 ## State
 - Tests pass, including one real GEPCO bill (July 2025) with rates read off that bill.
+  That bill blends 80% June and 20% July rates (pro-rata), so official July rates will not match it.
+- `tariffs/2025-07.yaml` has official slabs, FCA and QTA; surcharge, duty, GST and TV fee need sources.
 - `tariffs/2026.yaml` is still all nulls; `tariffs/rules.md` is all TODO.
-- Photo extraction and reply drafting have not been run against a real model.
-- Not handled: K-Electric, solar, arrears, non-residential, lifeline, pro-rata readings
-  (a pro-rata bill is not yet detected or referred), PDF input.
+- Photo extraction read every amount on one real bill correctly. Reply drafting has not been run on a real model.
+- Not handled: K-Electric, solar, arrears, non-residential, lifeline, PDF input. Pro-rata
+  bills are referred, but only if the bill is marked pro-rata or the agent sets `pro_rata`.
 
 ## Next
-1. Refer pro-rata bills to a person (needs a field in `schema.py`).
-2. Make the app pick the tariff file by billing month.
-3. Fill official rates, then add redacted bills as eval cases.
-4. Try extraction with a real vision model.
+1. Fill official rates, then add redacted bills as eval cases.
+2. Try extraction with a real vision model.

@@ -17,6 +17,26 @@ def load_tariff(path):
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def _covers(tariff, month):
+    start = str(tariff.get("effective_from") or "")[:7]
+    end = str(tariff.get("effective_to") or "9999-12")[:7]
+    return bool(start) and start <= month <= end
+
+
+def tariff_for(month, folder):
+    """Load the one tariff file in folder whose effective dates cover month (YYYY-MM)."""
+    found = {}
+    for path in sorted(Path(folder).glob("*.yaml")):
+        tariff = load_tariff(path) or {}
+        if _covers(tariff, month):
+            found[path.name] = tariff
+    if not found:
+        raise TariffNotConfigured(f"No tariff file covers {month}")
+    if len(found) > 1:
+        raise TariffNotConfigured(f"More than one tariff file covers {month}: " + ", ".join(found))
+    return next(iter(found.values()))
+
+
 def _number(value, name):
     if value is None:
         raise TariffNotConfigured(f"Missing tariff value: {name}")
@@ -41,9 +61,7 @@ def calculate(bill: Bill, tariff: dict) -> dict:
     if missing:
         raise ValueError("Missing bill fields: " + ", ".join(missing))
 
-    start = str(tariff.get("effective_from") or "")[:7]
-    end = str(tariff.get("effective_to") or "9999-12")[:7]
-    if not start or not start <= bill.billing_month <= end:
+    if not _covers(tariff, bill.billing_month):
         raise TariffNotConfigured(f"Tariff file does not cover {bill.billing_month}")
 
     category = "protected" if bill.protected else "unprotected"

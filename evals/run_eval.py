@@ -11,18 +11,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from calculator import TariffNotConfigured, calculate, load_tariff  # noqa: E402
+from calculator import TariffNotConfigured, calculate, tariff_for  # noqa: E402
 from escalate import input_reasons, result_reasons  # noqa: E402
 from extract import extract_bill  # noqa: E402
 from schema import Bill  # noqa: E402
 
 
-def reasons_for(bill, tariff):
+def reasons_for(bill):
     reasons = input_reasons(bill)
     if reasons:
         return reasons
     try:
-        return result_reasons(bill, calculate(bill, tariff))
+        return result_reasons(bill, calculate(bill, tariff_for(bill.billing_month, ROOT / "tariffs")))
     except (TariffNotConfigured, ValueError) as error:
         return [str(error)]
 
@@ -36,12 +36,11 @@ def main():
     cases = sorted((ROOT / "evals" / "cases").glob("*.json"))
     if not cases:
         sys.exit("No cases yet. See the instructions at the top of this file.")
-    tariff = load_tariff(ROOT / "tariffs" / "2026.yaml")
     correct = fields_ok = fields_all = 0
     for path in cases:
         case = json.loads(path.read_text(encoding="utf-8"))
         truth = Bill.model_validate(case["bill"])
-        reasons = reasons_for(truth, tariff)
+        reasons = reasons_for(truth)
         ok = bool(reasons) == case["should_refer"]
         correct += ok
         print(f"{path.stem}: {'PASS' if ok else 'FAIL'} {reasons}")

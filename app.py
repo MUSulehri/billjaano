@@ -4,13 +4,13 @@ from pathlib import Path
 
 import streamlit as st
 
-from calculator import TariffNotConfigured, calculate, load_tariff
+from calculator import TariffNotConfigured, calculate, tariff_for
 from escalate import compare, input_reasons, result_reasons
 from explain import explain
 from extract import extract_bill
 from schema import Bill
 
-TARIFF = Path(__file__).parent / "tariffs" / "2026.yaml"
+TARIFFS = Path(__file__).parent / "tariffs"
 
 st.title("BillJaano")
 st.caption("Prototype. Upload only redacted bills: the image is sent to a hosted model.")
@@ -46,7 +46,7 @@ reasons = input_reasons(bill)
 result = None
 if not reasons:
     try:
-        result = calculate(bill, load_tariff(TARIFF))
+        result = calculate(bill, tariff_for(bill.billing_month, TARIFFS))
         reasons = result_reasons(bill, result)
     except (TariffNotConfigured, ValueError) as error:
         reasons = [str(error)]

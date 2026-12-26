@@ -1,9 +1,12 @@
 """Decide when a person must handle the bill."""
+import re
 from decimal import Decimal
 
 from schema import Bill
 
 TOLERANCE = Decimal("1.00")
+# Bills may print the short or the full company name.
+K_ELECTRIC = re.compile(r"KE(LTD|LIMITED)?$|KESC|KELECTRIC|KARACHIELECTRIC")
 
 
 def input_reasons(bill: Bill) -> list[str]:
@@ -13,13 +16,15 @@ def input_reasons(bill: Bill) -> list[str]:
     missing = [f for f in required if getattr(bill, f) is None]
     if missing:
         reasons.append("Missing fields: " + ", ".join(missing))
-    company = (bill.company or "").upper().replace("-", "").replace(" ", "")
-    if company in ("KE", "KELECTRIC"):
+    company = re.sub(r"[^A-Z]", "", (bill.company or "").upper())
+    if K_ELECTRIC.match(company):
         reasons.append("K-Electric bills are not supported yet")
     if bill.tariff_code and not bill.tariff_code.upper().replace("-", "").startswith("A1"):
         reasons.append("Only residential (A-1) tariffs are supported")
     if bill.solar_net_metering:
         reasons.append("Solar net-metering bill")
+    if bill.pro_rata:
+        reasons.append("Pro-rata bill")
     if bill.arrears != 0:
         reasons.append("Bill includes arrears or credits")
     if None not in (bill.previous_reading, bill.present_reading, bill.units):

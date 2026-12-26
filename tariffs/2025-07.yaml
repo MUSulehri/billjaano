@@ -1,0 +1,32 @@
+# GEPCO, July 2025. Values read from the official documents below; null means no official source found yet.
+# These are the rates for July days only. A bill whose reading period starts in June blends
+# June and July rates (see test_real_gepco_bill_uses_blended_rates) and will not match them.
+source: >
+  Slabs and fixed charges: S.R.O. 1160(I)/2025, 1 July 2025, Annex-A-1, column D (nepra.org.pk).
+  fca_rate: NEPRA decision TRF-100, 9 July 2025 (May 2025 FCA, billed in July 2025).
+  qta_rate: NEPRA decision, S.R.O. 769, 9 May 2025 (3rd quarter FY 2024-25, May to July 2025).
+effective_from: "2025-07"
+effective_to: "2025-07"      # the SRO runs longer; extend only after checking later notifications
+fixed_charge_basis: per_connection   # Rs per consumer per month, sanctioned load under 5 kW
+
+slabs:
+  protected:
+    - {up_to: 100, rate: "10.54", fixed: 0}
+    - {up_to: 200, rate: "13.01", fixed: 0}
+  unprotected:
+    - {up_to: 100, rate: "22.44", fixed: 0}
+    - {up_to: 200, rate: "28.91", fixed: 0}
+    - {up_to: 300, rate: "33.10", fixed: 0}
+    - {up_to: 400, rate: "37.99", fixed: 200}
+    - {up_to: 500, rate: "40.20", fixed: 400}
+    - {up_to: 600, rate: "41.62", fixed: 600}
+    - {up_to: 700, rate: "42.76", fixed: 800}
+    - {up_to: null, rate: "47.69", fixed: 1000}
+
+adjustments:
+  "2025-07": {fca_rate: "-0.4952", qta_rate: "-1.5538"}
+
+fc_surcharge_rate: null   # the test bill shows 3.23; needs an official source
+duty: {percent: null, base: [energy, qta]}                          # the test bill shows 1.5
+gst:  {percent: null, base: [energy, fixed, surcharge, qta, duty]}  # the test bill shows 18
+tv_fee: null              # the test bill shows 0

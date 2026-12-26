@@ -9,17 +9,17 @@ Scope: residential (A-1) bills from government DISCOs. Everything else is referr
     source .venv/bin/activate      # Windows: .venv\Scripts\activate
     pip install -r requirements.txt
     python -m pytest -q
-    export HF_TOKEN=...            # PowerShell: $env:HF_TOKEN="..."
-    export HF_MODEL=...            # a vision-language chat model served by HF Inference Providers
+    cp .env.example .env           # then put your Hugging Face token in .env; never commit it
     streamlit run app.py
 
 ## Before it can calculate a real bill
 
 1. Fill every `null` in `tariffs/2026.yaml` from official notifications, and add each billing month
-   under `adjustments`.
+   under `adjustments`. When rates change, add another file with its own `effective_from` and
+   `effective_to`: the app picks the file that covers the billing month.
 2. Check the calculation assumptions against those notifications and a real bill:
    - protected homes are priced block by block; unprotected homes pay one rate on all units
-   - whether the fixed charge is per connection or per kW (the July 2025 test bill charges a flat Rs 200)
+   - whether the fixed charge is per connection or per kW (per connection in S.R.O. 1160(I)/2025)
    - which charges duty and GST apply to
    - which month's units the fuel adjustment uses (`fca_units`)
 3. Replace the TODO lines in `tariffs/rules.md`.
