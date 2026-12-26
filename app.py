@@ -1,0 +1,69 @@
+import hashlib
+import json
+from pathlib import Path
+
+import streamlit as st
+
+from calculator import TariffNotConfigured, calculate, load_tariff
+from escalate import compare, input_reasons, result_reasons
+from explain import explain
+from extract import extract_bill
+from schema import Bill
+
+TARIFF = Path(__file__).parent / "tariffs" / "2026.yaml"
+
+st.title("BillJaano")
+st.caption("Prototype. Upload only redacted bills: the image is sent to a hosted model.")
+
+upload = st.file_uploader("Bill photo", type=["jpg", "jpeg", "png"])
+if upload:
+    image = upload.getvalue()
+    digest = hashlib.sha256(image).hexdigest()
+    # A new file clears the previous customer's fields.
+    if st.session_state.get("digest") != digest:
+        st.session_state.digest = digest
+        st.session_state.fields = Bill().model_dump_json(indent=2)
+    if st.button("Read bill"):
+        try:
+            st.session_state.fields = extract_bill(image, upload.type).model_dump_json(indent=2)
+        except Exception as error:
+            st.error(f"Could not read the bill: {error}")
+else:
+    if st.session_state.get("digest") or "fields" not in st.session_state:
+        st.session_state.digest = None
+        st.session_state.fields = Bill().model_dump_json(indent=2)
+
+st.subheader("Check the fields")
+text = st.text_area("Correct anything that is wrong, or type the bill in", key="fields", height=420)
+
+try:
+    bill = Bill.model_validate(json.loads(text))
+except ValueError as error:
+    st.error(f"Invalid fields: {error}")
+    st.stop()
+
+reasons = input_reasons(bill)
+result = None
+if not reasons:
+    try:
+        result = calculate(bill, load_tariff(TARIFF))
+        reasons = result_reasons(bill, result)
+    except (TariffNotConfigured, ValueError) as error:
+        reasons = [str(error)]
+
+if result:
+    st.subheader("Printed and calculated charges")
+    st.table([{k: "-" if v is None else str(v) for k, v in row.items()}
+              for row in compare(bill, result)])
+    st.write(result["slab_note"])
+
+if reasons:
+    st.warning("Refer to a person:\n\n" + "\n".join(f"- {r}" for r in reasons))
+else:
+    st.success("The bill reconciles with the tariff file.")
+    question = st.text_input("Customer's question")
+    if question and st.button("Draft reply"):
+        try:
+            st.write(explain(question, bill, result))
+        except Exception as error:
+            st.error(f"Could not draft a reply: {error}")

@@ -1,0 +1,32 @@
+# FILL FROM OFFICIAL NEPRA / government notifications. Every "null" is a value you must enter.
+# The app refuses to calculate a bill that needs a missing value.
+# Also CONFIRM the structure below: slab limits, fixed charge basis, and what each tax applies to.
+source: ""                # notification numbers and links
+effective_from: null      # e.g. "YYYY-MM"
+effective_to: null        # leave null if still in force
+fixed_charge_basis: null     # per_kw or per_connection; check it for the billing month
+
+slabs:
+  protected:
+    - {up_to: 100, rate: null, fixed: null}
+    - {up_to: 200, rate: null, fixed: null}
+  unprotected:
+    - {up_to: 100, rate: null, fixed: null}
+    - {up_to: 200, rate: null, fixed: null}
+    - {up_to: 300, rate: null, fixed: null}
+    - {up_to: 400, rate: null, fixed: null}
+    - {up_to: 500, rate: null, fixed: null}
+    - {up_to: 600, rate: null, fixed: null}
+    - {up_to: 700, rate: null, fixed: null}
+    - {up_to: null, rate: null, fixed: null}
+
+# One entry per billing month on your bills. Rates are Rs per unit and can be negative.
+adjustments: {}
+#  "YYYY-MM": {fca_rate: null, qta_rate: null}
+
+fc_surcharge_rate: null   # Rs per unit
+
+# Do not list fca here: its taxes are calculated as a separate line.
+duty: {percent: null, base: [energy, qta]}
+gst:  {percent: null, base: [energy, fixed, surcharge, qta, duty]}
+tv_fee: null

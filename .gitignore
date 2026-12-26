@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.env
+.streamlit/secrets.toml
+# Never commit bills
+evals/cases/
+*.jpg
+*.jpeg
+*.png
+*.pdf

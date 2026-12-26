@@ -1,0 +1,5 @@
+huggingface_hub
+pydantic>=2
+PyYAML
+streamlit
+pytest
