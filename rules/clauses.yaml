@@ -1,0 +1,390 @@
+# Clauses the assistant may cite once search is added. Step 1 of the RAG plan.
+# "text" is a plain-language summary. "quote" is the wording in the document, and "page" is the PDF page it is on.
+# To check a clause: open the document at that page, compare "quote" and "text", then set checked: true.
+# Search must use only clauses with checked: true. Rates per unit stay in tariffs/, so an old rate is never quoted.
+# from / to: the billing months a clause covers. null means no limit is known on that side.
+# companies: null means all government companies (not K-Electric).
+
+documents:
+  csm: {title: "NEPRA Consumer Service Manual, with amendments up to 26 November 2025", date: 2025-11-26,
+        url: "https://iesco.com.pk/storage/CSM.pdf"}
+  sro1167: {title: "S.R.O. 1167(I)/2022, tariff terms and conditions (FESCO)", date: 2022-07-25,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2022/July/S.R.O%201167%20(I)-2022%20dated%2025-07-2022.pdf"}
+  mepco2026: {title: "NEPRA determination of MEPCO's supply tariff, 7 January 2026", date: 2026-01-07,
+        url: "https://nepra.org.pk/tariff/Tariff/DISCOs/Rebasing%20Decisions/TRF-625%20MEPCO%20FOR%20DETERMINATION%20OF%20SUPPLY%20TARIFF%2007-01-2026%20255-62.PDF"}
+  gepco2026: {title: "NEPRA determination of GEPCO's supply tariff, 7 January 2026", date: 2026-01-07,
+        url: "https://nepra.org.pk/tariff/Tariff/Ex-WAPDA%20DISCOS/2026/TRF%20620%20GEPCO%20FOR%20DETERMINATION%20OF%20SUPPLY%20TARIFF%2007-01-2026%20273-80.PDF"}
+  tariff2026: {title: "NEPRA decision on tariff rationalization, 11 February 2026", date: 2026-02-11,
+        url: "https://nepra.org.pk/tariff/Tariff/Ex-WAPDA%20DISCOS/2026/TRF-100%20XWDISCOS%20AND%20KE%20RATIONALIZATION%20OF%20TARIFF%2011-02-2026%202935-57.pdf"}
+  soir2025: {title: "NEPRA State of Industry Report 2025", date: null,
+        url: "https://nepra.org.pk/publications/State%20of%20Industry%20Reports/State%20of%20Industry%20Report%202025.pdf"}
+  fca_apr2025: {title: "NEPRA fuel charges decision for April 2025", date: 2025-06-05,
+        url: "https://nepra.org.pk/tariff/Tariff/Ex-WAPDA%20DISCOS/2025/TRF-100%20XWDISCOS%20FCA%20APR-2025%2005-06-2025%207873-88.pdf"}
+  fca_mar2026: {title: "NEPRA fuel charges decision for March 2026", date: 2026-05-05,
+        url: "https://nepra.org.pk/tariff/Tariff/Ex-WAPDA%20DISCOS/2026/TRF-100%20MFPA%20FCA%20MAR-2026%2005-05-2026%208301-18.pdf"}
+  sro2353: {title: "S.R.O. 2353(I)/2026, fuel charge fixed in advance", date: 2026-12-08,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2026/12%20Dec/SRO2353(I)2026%20FFCA%20XWDISCOs%20Oct-2026%20to%20Dec-2026%20Dated%2008-12-2026.PDF"}
+  sro769: {title: "S.R.O. 769(I)/2025, quarterly adjustment", date: 2025-05-09,
+        url: "https://nepra.org.pk/tariff/Tariff/Ex-WAPDA%20DISCOS/2025/TRF-100%20SRO%20769%20XWDISCOs%203rd%20QTR%20FY%202024-25%2009-05-2025%205869-85%20Website.pdf"}
+  sro459: {title: "S.R.O. 459(I)/2026, quarterly adjustment", date: 2026-03-06,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2026/03%20Mar/SRO%20459%20XWDISCOs%202nd%20QTR%20FY%202025-26%2006-03-2026.PDF"}
+  sro953: {title: "S.R.O. 953(I)/2026, quarterly adjustment", date: 2026-06-08,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2026/06%20June/SRO%20953(I)2026%20-%20Notification%20regarding%201st%20Quarter%20CY%202026%20XW-DISCOs%2008.06.2026.PDF"}
+  sro1501: {title: "S.R.O. 1501(I)/2026, quarterly adjustment", date: 2026-09-07,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2026/09%20Sep/SRO%201501(I)-2026%20Dated%2007-09-2026.pdf"}
+  sro2356: {title: "S.R.O. 2356(I)/2026, quarterly adjustment", date: 2026-12-09,
+        url: "https://nepra.org.pk/tariff/Tariff/Notifications/2026/12%20Dec/SRO%202356(I)-2026%20Dated%2009-12-2026.pdf"}
+  sales_tax: {title: "Sales Tax Act 1990, as amended to 30 June 2025", date: 2025-06-30,
+        url: "https://download1.fbr.gov.pk/Docs/202586148252375SalesTaxActupdatedupto2025-26.pdf"}
+  income_tax: {title: "Income Tax Ordinance 2001, FBR copy of July 2026", date: null,
+        url: "https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf"}
+  punjab_duty: {title: "Punjab Finance Act 1964, Fifth Schedule", date: null,
+        url: "http://punjablaws.gov.pk/laws/176.html"}
+  ptv: {title: "APP news report on the Power Division's one-year report", date: 2026-01-01,
+        url: "https://www.app.com.pk/national/power-division-releases-report-on-one-year-performance-highlighting-historic-reforms/"}
+
+clauses:
+  # Rates and status
+  - id: protected-status
+    topic: Protected customers
+    also: [protected, protected rate, sasta rate, riayat, 200 units]
+    text: A protected home is one that uses no more than 200 units a month for 6 months in a row and is not on a time-of-use meter. Other homes are unprotected.
+    quote: consumers mean Non-ToU residential consumers consuming
+    document: sro1167
+    page: 24
+    checked: false
+    from: "2022-07"
+    note: GEPCO's and MEPCO's terms of January 2026 repeat this definition.
+  - id: lifeline-status
+    topic: Lifeline customers
+    also: [lifeline, life line, 50 units, 100 units]
+    text: A lifeline home has a single-phase connection with a sanctioned load of up to 1 kW, and used no more than 100 units in this month and in each of the last 12 months.
+    quote: having maximum of last twelve months and current month's consumption
+    document: sro1167
+    page: 24
+    checked: false
+    from: "2022-07"
+  - id: slab-benefit
+    topic: Slab pricing
+    also: [slab, slab benefit, previous slab, rate per unit, mehnga rate]
+    text: Only protected homes keep the cheaper rate for their first block of units. Other homes pay the rate of the slab they reach on all their units.
+    quote: only protected residential consumers will be given the benefit of one previous slab
+    document: soir2025
+    page: 251
+    checked: false
+    from: "2022-07"
+    note: The second sentence follows from the first and from bills that reconciled. The document states only the first.
+  - id: fixed-charge-2026
+    topic: Fixed charge
+    also: [fixed charges, per kW, sanctioned load, load charges]
+    text: The fixed charge for homes without a time-of-use meter depends on the sanctioned load in kW. Lifeline homes do not pay it.
+    quote: The fixed charges for Non-ToU domestic consumers shall be applicable based on the sanctioned load
+    document: tariff2026
+    page: 5
+    checked: false
+    from: "2026-02"
+
+  # Adjustments and surcharge
+  - id: fca-2025
+    topic: Fuel charges adjustment (FCA)
+    also: [FCA, FPA, fuel price adjustment, fuel adjustment]
+    text: The fuel adjustment corrects the fuel cost of an earlier month. It is worked out on the units billed in that earlier month, not this month's units. Lifeline and prepaid customers do not pay it.
+    quote: Shall be shown separately in the consumers' bills on the basis of units billed to the consumers in the month of April 2025
+    document: fca_apr2025
+    page: 9
+    checked: false
+    from: "2025-06"
+    to: "2025-07"
+  - id: fca-2026
+    topic: Fuel charges adjustment (FCA)
+    also: [FCA, FPA, fuel price adjustment, fuel adjustment]
+    text: The fuel adjustment corrects the fuel cost of an earlier month. It is worked out on the units billed in that earlier month, not this month's units. Lifeline and prepaid customers do not pay it.
+    quote: separately in the consumers' bills on the basis of units billed to the consumers in the month of March 2026
+    document: fca_mar2026
+    page: 9
+    checked: false
+    from: "2026-03"
+    to: "2026-11"
+  - id: ffca
+    topic: Fixed fuel charges adjustment (FFCA)
+    also: [FFCA, FCA, FPA, fuel charge, fuel adjustment]
+    text: From the December 2026 bill, the fuel charge is a rate set in advance and charged on this month's units. Differences from the actual fuel cost are settled in a later period.
+    quote: FFCA shall be charged on units billed during the month in which FFCA is being applied
+    document: sro2353
+    page: 6
+    checked: false
+    from: "2026-12"
+    to: "2027-02"
+  - &qta
+    id: qta-2025-05
+    topic: Quarterly tariff adjustment (QTA)
+    also: [QTA, quarterly adjustment, periodic adjustment, teen mahine]
+    text: The quarterly adjustment corrects the power companies' costs for an earlier quarter. It is spread over 3 months of bills at one rate per unit, and can raise or lower the bill. Lifeline and prepaid customers do not get it.
+    quote: in a period of 03 months i.e. May 2025 to July 2025
+    document: sro769
+    page: 1
+    checked: false
+    from: "2025-05"
+    to: "2025-07"
+  - <<: *qta
+    id: qta-2026-03
+    quote: in a period of 03 months i.e. March 2026 to May 2026
+    document: sro459
+    page: 1
+    checked: false
+    from: "2026-03"
+    to: "2026-05"
+  - <<: *qta
+    id: qta-2026-06
+    quote: in a period of 03 months i.e. June, July and August 2026
+    document: sro953
+    page: 1
+    checked: false
+    from: "2026-06"
+    to: "2026-08"
+  - <<: *qta
+    id: qta-2026-09
+    quote: in a period of 03 months i.e. September to November 2026
+    document: sro1501
+    page: 1
+    checked: false
+    from: "2026-09"
+    to: "2026-11"
+  - <<: *qta
+    id: qta-2026-12
+    quote: in a period of 03 months i.e. December 2026 to February 2027
+    document: sro2356
+    page: 1
+    checked: false
+    from: "2026-12"
+    to: "2027-02"
+  - id: surcharge
+    topic: Financing cost (FC) surcharge
+    also: [FC surcharge, debt service surcharge, DSS, surcharge]
+    text: The surcharge is an extra amount per unit that goes towards the power sector's debt. It is not a price for the electricity used.
+    quote: under the Debt Service Surcharge (DSS) for the next many years
+    document: soir2025
+    page: 38
+    checked: false
+    note: Check that this is the charge printed as "FC surcharge" on the bill. The SRO itself has not been found.
+
+  # Taxes and fees
+  - id: gst-rate
+    topic: GST (sales tax)
+    also: [GST, sales tax, general sales tax]
+    text: GST is a federal sales tax of 18 percent.
+    quote: there shall be charged, levied and paid a tax known as sales tax at the rate of
+    document: sales_tax
+    page: 27
+    checked: false
+    from: "2024-07"
+    note: The copy of June 2024 gives the same rate. Changes made by the Finance Act 2026 were not checked.
+  - id: gst-base
+    topic: What GST is charged on
+    also: [GST on taxes, tax on tax, GST calculation]
+    text: GST is charged on the total amount billed, including other duties and taxes, but not on a late payment surcharge.
+    quote: excluding the amount of late payment surcharge and the amount of sales tax
+    document: sales_tax
+    page: 26
+    checked: false
+    from: "2024-07"
+  - id: income-tax
+    topic: Income tax on home bills
+    also: [income tax, withholding tax, advance tax, filer, non-filer, active taxpayers list]
+    text: Homes pay 7.5 percent income tax when the monthly bill is Rs 25000 or more. It is not charged if the customer's name is on the Active Taxpayers' List.
+    quote: 7.5% if the amount of monthly bill is Rs. 25,000 or more
+    document: income_tax
+    page: 574
+    checked: false
+    from: "2021-07"
+  - id: income-tax-exempt
+    topic: Who does not pay income tax on the bill
+    also: [filer, active taxpayer, ATL, exemption]
+    text: The income tax on a home bill does not apply to a customer whose name appears on the Active Taxpayers' List.
+    quote: consumer of electricity if his name appears on the Active Taxpayers' List
+    document: income_tax
+    page: 498
+    checked: false
+    from: "2021-07"
+  - id: electricity-duty
+    topic: Electricity duty (Punjab)
+    also: [electricity duty, ED, duty, provincial tax]
+    text: Electricity duty is a provincial tax. In Punjab, homes pay 1.5 percent of the per-unit charges.
+    quote: Electricity Duty on the amount of the variable charges or the supply charges worked out according to electricity tariff
+    document: punjab_duty
+    page: null
+    checked: false
+    companies: [LESCO, FESCO, GEPCO, MEPCO]
+  - id: tv-fee
+    topic: TV fee
+    also: [PTV fee, TV license, PTV]
+    text: The TV fee was removed from electricity bills. Bills from July 2025 should not carry it.
+    quote: The abolition of Rs 35 PTV fee from electricity bills
+    document: ptv
+    page: null
+    checked: false
+    from: "2025-07"
+    note: A news report, not the notification. It does not give the month. July 2025 comes from bills.
+
+  # Paying the bill
+  - id: due-date
+    topic: Due date
+    also: [due date, last date, aakhri tareekh, payment date]
+    text: The due date is within 15 days of the issue date, and the customer must have 7 clear days after the bill is delivered.
+    quote: The due date for payment of bills shall be within fifteen (15) days from the issue date
+    document: csm
+    page: 49
+    checked: false
+  - id: due-date-holiday
+    topic: Due date on a holiday
+    also: [holiday, chutti, sunday, last date]
+    text: If the due date falls on a holiday, the next working day becomes the due date.
+    quote: falls on a holiday, the due date shall be the next working day
+    document: csm
+    page: 48
+    checked: false
+  - id: late-bill
+    topic: Bill delivered late
+    also: [bill late mila, late delivery, bill nahi mila]
+    text: If a bill arrives late and leaves the customer less than 7 clear days to pay, the company's officer can extend the due date without a late payment surcharge.
+    quote: extend the due date for payment without LPS
+    document: csm
+    page: 65
+    checked: false
+  - id: late-payment-2026
+    topic: Late payment surcharge
+    also: [LPS, late fee, jurmana, late payment, after due date]
+    text: A late payment surcharge of 5 percent may be added for the first 3 days after the due date, and 10 percent after that. It is worked out on the bill without government taxes and duties.
+    quote: 5% may be levied for next three (03) days after the due date and thereafter 10% LPS may be charged
+    document: gepco2026
+    page: 57
+    checked: false
+    from: "2026-01"
+    companies: [GEPCO, MEPCO]
+    note: MEPCO's document says the same. Not confirmed for FESCO, LESCO or IESCO. Check the month it took effect.
+  - id: instalments
+    topic: Paying in instalments
+    also: [installment, instalment, qist, kist, aqsaat]
+    text: A company may let a customer pay the current bill in instalments. There is no extra charge on the first instalment if it is paid by the due date. The rest carry a markup of 14 percent a year. The company decides whether to allow it.
+    quote: The remaining installments shall be paid with markup @ 14% (per annum) on pro-rata basis
+    document: csm
+    page: 50
+    checked: false
+  - id: disconnection
+    topic: Disconnection for not paying
+    also: [bijli kat, connection cut, disconnect, unpaid bill]
+    text: Supply is not cut off for one unpaid month. If the previous month is also unpaid, the company must give 7 clear days' notice with the second month's bill, and can cut supply once that bill's due date passes.
+    quote: No connection shall be disconnected on default of one month bill
+    document: csm
+    page: 54
+    checked: false
+  - id: reconnection
+    topic: Getting supply back
+    also: [reconnection, bijli wapis, restore]
+    text: Supply cut off for unpaid bills is restored after full payment with the late payment surcharge, or payment in instalments that the company allows.
+    quote: until full payment along with late payment surcharge or payment in
+    document: csm
+    page: 54
+    checked: false
+
+  # Meters and readings
+  - id: meter-challenge
+    topic: Asking for a meter check
+    also: [meter tez, meter fast, meter kharab, faulty meter, meter test, ghalat reading]
+    text: A customer who doubts the meter can ask the company to check it. The fee is Rs 500 for single phase and Rs 1000 for three phase. The company checks it with the customer present, within 7 working days of the fee being paid.
+    quote: meter challenge fee (i.e. Rs. 500/- for single phase and Rs. 1000/- for
+    document: csm
+    page: 41
+    checked: false
+  - id: meter-fast
+    topic: Meter found to be fast
+    also: [meter tez, fast meter, refund, credit]
+    text: If the check finds the meter running fast beyond the allowed limit, the company replaces it at its own cost and credits the extra units for up to two previous billing cycles.
+    quote: immediately on cost of DISCO and due credit be given for excessive
+    document: csm
+    page: 41
+    checked: false
+  - id: meter-slow
+    topic: Meter found to be slow
+    also: [meter slow, defective meter, slowness]
+    text: If the check finds the meter slow or not recording properly, the company replaces it at its own cost and charges the missed units for two previous billing cycles.
+    quote: changed immediately on cost of DISCO and due slowness shall be charged to the consumer for two previous billing cycles
+    document: csm
+    page: 41
+    checked: false
+  - id: meter-average
+    topic: Average billing while a meter is faulty
+    also: [average bill, display wash, meter band, andaza bill]
+    text: If a meter is defective, burnt or its display has gone blank, the company may bill on average for at most two months. It uses the same months last year or the average of the last eleven months, whichever is higher.
+    quote: of the last eleven months whichever is higher for a maximum period of two months
+    document: csm
+    page: 40
+    checked: false
+  - id: meter-replacement
+    topic: Replacing a defective meter
+    also: [defective meter, burnt meter, meter jal gaya, new meter]
+    text: A defective or burnt meter should be replaced at once, or within two billing cycles if meters are not available. If it was correct up to the last billing cycle, nothing is charged for earlier months.
+    quote: No previous charging shall be made against the consumer account if the meter was correct till the last billing cycle
+    document: csm
+    page: 39
+    checked: false
+  - id: reading-photo
+    topic: Meter reading photo
+    also: [snapshot, meter photo, tasveer, reading proof]
+    text: The company must take a photo of every meter reading, print it on the bill and keep it for 12 months in case of a dispute.
+    quote: Taking snapshots of meter readings of all consumer categories is mandatory
+    document: csm
+    page: 46
+    checked: false
+  - id: pro-rata
+    topic: Pro-rata bill
+    also: [pro rata, extra days, 33 days, late reading, slab change]
+    text: If the reading was taken late and the billing period ran too long, the units are scaled back to a normal month. When that keeps them within a lower slab or within protected status, the lower rate stays and the extra units move to the next bill.
+    quote: beyond the defined billing period then pro-rata billing be carried out as per following
+    document: csm
+    page: 45
+    checked: false
+    from: "2025-12"
+    note: The manual is dated 26 November 2025. Check whether the rule was already in force for earlier bills.
+  - id: accumulated-readings
+    topic: Several months billed together
+    also: [accumulated units, do mahine ka bill, slab benefit]
+    text: If units from several months are billed together, the company must split them by month so the customer keeps the lower slabs.
+    quote: accumulated to give slab benefit/relief to the consumers
+    document: csm
+    page: 49
+    checked: false
+
+  # Complaints
+  - id: wrong-bill
+    topic: Wrong bill complaint
+    also: [complaint, shikayat, wrong reading, ghalat bill, bill correction]
+    text: A complaint about a wrong reading or a wrong calculation should be answered within 7 days. It is registered at the subdivision office, the customer service centre or the one-window counter.
+    quote: Errors in bills arising from wrong meter readings, wrong calculation of charges, etc (within 7 days from the receipt of complaint)
+    document: csm
+    page: 65
+    checked: false
+  - id: wrong-tariff
+    topic: Charged on the wrong tariff
+    also: [wrong category, commercial rate, ghalat tariff]
+    text: If a customer was charged on a higher tariff than the correct one, the company must give credit for up to 6 months before the mistake was pointed out.
+    quote: higher tariff has been charged to the consumer then adjustment/ credit for six (6) months be allowed retrospectively
+    document: csm
+    page: 53
+    checked: false
+  - id: duplicate-bill
+    topic: Duplicate bill
+    also: [duplicate, bill copy, bill download]
+    text: The company's local office can issue a duplicate bill the same day, and bills can be downloaded from the company's website.
+    quote: electricity bills from the DISCO's website
+    document: csm
+    page: 66
+    checked: false
+  - id: escalate-complaint
+    topic: If the company does not help
+    also: [NEPRA complaint, POI, appeal, electric inspector]
+    text: A customer who gets no answer, or is not satisfied, can complain to the Provincial Office of Inspection about metering, billing or tariff. Its decision can be appealed to NEPRA within 30 days. A customer can also complain to NEPRA directly about overbilling.
+    quote: The consumer may file a complaint with Provincial Office of Inspection in respect of metering, billing and collection
+    document: csm
+    page: 81
+    checked: false
