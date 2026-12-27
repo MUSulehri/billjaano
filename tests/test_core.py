@@ -419,6 +419,32 @@ def test_months_are_compared_in_code():
     assert calculate(june_bill(), tariff)["history_note"] == ""
 
 
+REVIEW = explain.review
+
+
+@pytest.fixture(autouse=True)
+def reviewer_passes(monkeypatch):
+    """The reviewer has its own tests, so elsewhere it lets every reply through."""
+    monkeypatch.setattr(explain, "review", lambda *_: "")
+
+
+@pytest.mark.parametrize("answers,expected", [
+    (["You used 339 units.", "PASS"], "You used 339 units."),
+    (["It is high.", "FAIL: no reason given", "You used 339 units.", "**PASS**"], "You used 339 units."),
+    (["It is high.", "FAIL: no reason given", "Very high.", "FAIL: same"], explain.FALLBACK),
+    (["It is high.", "", "Very high.", "It does not PASS"], explain.FALLBACK),       # only a clear pass counts
+    (["Pay Rs 77777.", "You used 339 units.", "PASS"], "You used 339 units."),       # the code checks come first
+])
+def test_every_reply_is_reviewed_before_it_is_shown(monkeypatch, answers, expected):
+    left, seen = ["BILL", *answers], []
+    monkeypatch.setattr(explain, "review", REVIEW)
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(messages[-1]["content"]) or left.pop(0))
+    bill = june_bill()
+    assert explain.explain("Why?", bill, calculate(bill, tariff_for("2025-06", "tariffs"))) == expected
+    assert left == []
+    assert "QUESTION:\nWhy?" in seen[-1] and "REPLY:\n" in seen[-1] and "37.44" in seen[-1]
+
+
 @pytest.mark.parametrize("replies,expected", [
     (["You used 339 units."], "You used 339 units."),
     (["Pay Rs 77777.", "You used 339 units."], "You used 339 units."),
@@ -594,7 +620,8 @@ def test_question_language_is_found_in_code(question, language):
     (["OTHER"], explain.OFF_TOPIC["Roman Urdu"]),          # the bill is never sent
     (["mixed.", "Bill kam kaise karun?", "Kam units."], "Kam units.\n\n" + explain.OFF_TOPIC["Roman Urdu"]),
     (["BILL", "Kam units."], "Kam units."),
-    (["???", "Kam units."], "Kam units."),                 # unclear: treat as a bill question
+    (["???", "Kam units."], "Kam units."),                 # no clear label: treat as a bill question
+    (["UNCLEAR"], explain.UNCLEAR["Roman Urdu"]),          # a joke is not answered as if it were serious
 ])
 def test_questions_are_sorted_by_topic_first(monkeypatch, answers, expected):
     left = list(answers)

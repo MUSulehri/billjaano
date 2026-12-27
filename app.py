@@ -23,6 +23,18 @@ STYLE = """<style>
   background: #F0EEE6; border-radius: 1.1rem; padding: 0.7rem 1rem;
   width: fit-content; max-width: 80%; margin-left: auto;}
 </style>"""
+# "New bill" also opens the chat box's file picker. Browsers allow that only during the click itself, so it is done
+# in the page. The script may be loaded again, but must listen only once.
+PICKER = """<script>
+if (!window.billPicker) {
+  window.billPicker = true;
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".st-key-new_bill button")) {
+      document.querySelector('[data-testid="stChatInput"] input[type="file"]')?.click();
+    }
+  });
+}
+</script>"""
 
 st.set_page_config(page_title="BillJaano", page_icon=":material/bolt:")
 st.html(STYLE)
@@ -54,6 +66,7 @@ def ask(question):
 
 
 check_access()
+st.html(PICKER, unsafe_allow_javascript=True)
 if "chat" not in state:
     typed = state.get("fields", BLANK)
     new_bill()
@@ -75,7 +88,7 @@ if sent:
         if is_small(state.photo):
             state.problem = TOO_SMALL
         else:
-            with st.chat_message("assistant"), st.spinner("Reading the bill. This takes about 20 seconds."):
+            with st.chat_message("assistant"), st.spinner("Reading the bill. It might take some time."):
                 try:
                     state.fields = state.about = extract_bill(state.photo, photo.type).model_dump_json(indent=2)
                 except Exception as error:
@@ -84,7 +97,7 @@ if sent:
 
 with st.sidebar:
     st.title("BillJaano")
-    st.button("New bill", icon=":material/add:", on_click=new_bill, width="stretch")
+    st.button("New bill", key="new_bill", icon=":material/add:", on_click=new_bill, width="stretch")
     st.caption("Prototype. Upload only redacted bills: the image is sent to a hosted model.")
     # Folded away until there is a bill to check.
     with st.expander("Check the fields", expanded=state.fields != BLANK):

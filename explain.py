@@ -36,6 +36,8 @@ The last 2 months means last month and two months ago.
 If the customer asks about usage in coming months, say it cannot be predicted, then give the units of the coming
 months one year ago from history_note as a guide, and say if they were higher or lower than this month.
 Never agree with a customer's guess about later usage or weather.
+A bill cannot show whether the meter or its reading is right. If the customer asks, say a person needs to check the
+meter, and never say that it is or is not faulty.
 Write months by name, such as June 2024.
 Reply in at most 5 short sentences, all in the language named after the question.
 If the question is about the bill but CONTEXT does not answer it, say a person needs to check."""
@@ -55,6 +57,11 @@ OFF_TOPIC = {
     "English": "I can only help with questions about this electricity bill.",
     "Roman Urdu": "Main sirf is bijli ke bill ke baare mein madad kar sakta hoon.",
 }
+UNCLEAR = {
+    "English": "I am not sure what you mean. Are you asking why this bill is high, what a charge means, or how to pay less?",
+    "Roman Urdu": "Aap ka sawal samajh nahi aya. Kya aap poochna chahte hain ke bill zyada kyun hai, kisi charge ka "
+                  "matlab kya hai, ya bill kam kaise hoga?",
+}
 # Common Roman Urdu words that are not also English words.
 ROMAN_URDU = set("""hai hain ha tha thi kya kyun kyu kyon kon kaun kab kahan kitna kitne kitni kaise kesay kaisay kese
     mera meri mere meray mujhe mujhay mein ka ki ke ko nahi nhi nahin aur bhi yeh ye woh wo is se ho hoga hogi
@@ -67,6 +74,9 @@ Asking what a bill term means is BILL: GST, QTA, FCA, FPA, FC surcharge, fixed c
 TV fee, slab, protected, arrears, sanctioned load.
 OTHER if it asks nothing about those. Saying the bill is fine and then asking something else is OTHER.
 MIXED if it asks about the bill and also asks something unrelated.
+UNCLEAR if it mentions the bill but is a joke or makes no sense, such as "is the bill drunk?" or "bill ne khana khaya?",
+or if nobody could tell what is being asked. Do not guess what a joke might mean.
+Anger, swearing, slang such as "wtf", spelling mistakes and complaints such as "this bill is killing me" are BILL.
 Exam marks, weather, politics, jokes and coding are unrelated."""
 BILL_PART = """This message mixes an electricity bill question with something unrelated.
 Copy only the parts about the electricity bill or usage, in the customer's own words and language.
@@ -77,7 +87,21 @@ Name the subject it is still about: the bill, units, a tax, protected rates and 
 Examples, after a chat about a high bill: "kyun?" becomes "Mera bill itna zyada kyun aya hai?",
 "aur kam kaise hoga?" becomes "Mera bill kam kaise hoga?", and "and last month?" becomes "How was my bill last month?".
 After a chat about protected rates: "what if I do it for longer?" becomes "Will I get protected rates if I do it for longer?".
+Keep joking or odd words exactly as they are: never turn a joke into a sensible question.
 If it names its own subject, or starts a new one such as the weather, return it unchanged. Return only the message."""
+REVIEW = """You are the last check before a helpdesk reply about an electricity bill reaches the customer.
+Compare REPLY with QUESTION and CONTEXT. CONTEXT holds the only known facts.
+Answer FAIL if any of these is true:
+- QUESTION is a joke or makes no sense, and REPLY answers it as if it were serious.
+- REPLY does not answer what was asked.
+- REPLY says something about this bill, a charge or a rule that CONTEXT contradicts or does not contain, such as
+  mixing up two months, a wrong reason, or saying a charge raised the bill when it lowered it.
+- REPLY says the meter or its reading is right, wrong, faulty or not faulty. A bill cannot show that.
+- REPLY promises a refund or reduction, or is rude.
+- CONTEXT has why_not_verified, and REPLY calls the bill or a charge correct or wrong.
+Otherwise answer PASS. Saying that a person needs to check is a proper answer. Leaving out other charges, short
+wording, and the language or spelling used are not reasons to fail. Do not redo the arithmetic.
+Reply with PASS, or with FAIL: and one short reason."""
 THANKS = re.compile(r"\W*((ok(ay)?|theek hai|acha|great)\W+)?(thanks?( you)?( so much| a lot)?|thx|shukriya|shukria|bohat shukriya|meherbani)\W*",
                     re.IGNORECASE)
 WELCOME = "You're welcome. Is there anything else about this bill?"
@@ -133,6 +157,23 @@ def problems(reply: str, context: str, question: str) -> list[str]:
     return found
 
 
+def review(reply: str, context: str, question: str) -> str:
+    """Have the finished reply checked separately. Returns the reason to refuse it, or nothing if it passed."""
+    verdict = chat([{"role": "system", "content": REVIEW},
+                    {"role": "user", "content": f"CONTEXT:\n{context}\n\nQUESTION:\n{question}\n\nREPLY:\n{reply}"}],
+                   max_tokens=80).strip()
+    # Anything but a clear pass counts as a failure.
+    return "" if re.match(r"\W*PASS\b", verdict) else f"A reviewer refused the reply. {verdict[:300]}"
+
+
+def refused(reply: str, context: str, question: str) -> list[str]:
+    """Every check a reply must pass before anyone sees it. The model is asked only once the code finds nothing."""
+    found = problems(reply, context, question)
+    if not found:
+        found = [reason for reason in [review(reply, context, question)] if reason]
+    return found
+
+
 def language_of(question: str) -> str:
     words = re.findall(r"[a-z]+", question.lower())
     return "Roman Urdu" if sum(word in ROMAN_URDU for word in words) >= 2 else "English"
@@ -141,7 +182,7 @@ def language_of(question: str) -> str:
 def topic_of(question: str) -> str:
     """Judge the question on its own: with the bill in view, models answer about the bill regardless."""
     answer = chat([{"role": "system", "content": TOPIC}, {"role": "user", "content": question}], max_tokens=5)
-    return next((topic for topic in ("OTHER", "MIXED") if topic in answer.upper()), "BILL")
+    return next((topic for topic in ("OTHER", "MIXED", "UNCLEAR") if topic in answer.upper()), "BILL")
 
 
 def standalone(question: str, earlier: list[tuple[str, str]]) -> str:
@@ -199,6 +240,8 @@ def explain(question: str, bill: Bill, result: dict | None, rules: str | None = 
     topic = topic_of(question)
     if topic == "OTHER":
         return OFF_TOPIC[language]
+    if topic == "UNCLEAR":
+        return UNCLEAR[language]
     if topic == "MIXED":
         question = chat([{"role": "system", "content": BILL_PART}, {"role": "user", "content": question}],
                         max_tokens=200).strip() or question
@@ -217,14 +260,14 @@ def explain(question: str, bill: Bill, result: dict | None, rules: str | None = 
                 {"role": "user", "content": f"CONTEXT:\n{context}\n\nQUESTION:\n{question}\n\n"
                                             f"REPLY LANGUAGE: {language}"}]
     reply = without_predictions(chat(messages, max_tokens=500))
-    wrong = problems(reply, context, question)
+    wrong = refused(reply, context, question)
     if wrong:
         # One more try, checked just as strictly.
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": " ".join(wrong) + f" Write the whole reply again in {language}, "
                       "without them and without calculating anything."}]
         reply = without_predictions(chat(messages, max_tokens=500))
-        wrong = problems(reply, context, question)
+        wrong = refused(reply, context, question)
     if wrong:
         return FALLBACK
     if reasons:

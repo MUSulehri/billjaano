@@ -45,6 +45,7 @@ the bill is referred.
 ## Limits
 
 - Photos only (JPG or PNG). Screenshot a PDF bill first.
-- The figure check stops new numbers in a reply, but not a correct number used wrongly. An agent
-  must read every draft.
+- Every reply is checked twice before it is shown: code stops figures that are not on the bill or in the rules,
+  then a second AI call looks for wrong reasons and unanswered questions. That call can miss mistakes, so an
+  agent must still read every draft.
 - Redact names, addresses, reference and meter numbers and QR codes before uploading.

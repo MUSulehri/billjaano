@@ -30,6 +30,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - See DEMO.md for the demo run-through.
 - `app.py` is a chat screen. The bill check is the first reply; changing a field clears the earlier answers.
   Follow-ups are first rewritten as full questions (`standalone` in `explain.py`), then checked like any other.
+- No reply is shown until `refused` in `explain.py` passes it: checks in code, then a separate model call (`review`).
+  Anything but a clear PASS gets one retry, then the fallback. Jokes and unclear questions are asked back, not answered.
 - Photo extraction read every amount on one real bill correctly. Reply drafting
   has been tried on one bill, in English and Roman Urdu.
 - The model provider is fixed (`HF_PROVIDER`, default parasail): in testing DeepInfra lost history rows.

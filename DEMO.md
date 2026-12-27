@@ -30,7 +30,7 @@ Follow-ups such as "aur kam kaise hoga?" work too. Changing a field clears the e
 Wording changes each time. Read each reply before showing it as correct.
 
 ## 2. A bill it refuses to confirm: GEPCO, July 2025
-1. Click **New bill**, then attach the photo and send it.
+1. Click **New bill**, choose the photo in the window that opens, and send it.
 2. The app says **Refer to a person: Pro-rata bill**, and shows no calculation.
 3. Explain why: this bill mixes June and July rates, so checking it against July rates alone would be wrong.
 4. You can still ask a question. The reply ends with a note that the bill has not been verified.

@@ -127,6 +127,12 @@ def test_a_public_link_asks_for_the_access_code(monkeypatch):
     assert app.chat_input and not app.text_input and not app.exception
 
 
+def test_new_bill_is_linked_to_the_file_picker():
+    app = open_app("{}")
+    script = next(item.proto.body for item in app.get("html") if "<script>" in item.proto.body)
+    assert f".st-key-{button(app, 'New bill').key} button" in script
+
+
 def test_broken_text_shows_an_error():
     app = open_app("{broken")
     assert app.error and app.text_area[0].value == "{broken"
