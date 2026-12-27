@@ -523,6 +523,21 @@ def test_replies_do_not_judge_what_the_company_did(reply, wrong):
     assert bool(explain.problems(reply, "", "Is that allowed?")) is wrong
 
 
+def test_the_slab_rule_is_offered_even_if_the_search_misses_it(monkeypatch):
+    slab = {**RULE, "id": "slab-benefit", "topic": "Slab pricing", "text": "Unprotected homes pay one rate on all units."}
+    monkeypatch.setattr(explain, "find_clauses", lambda *_: [RULE])
+    monkeypatch.setattr(explain, "load_clauses", lambda include_unchecked=False: [RULE, slab])
+
+    def shown(reasons=None):
+        left, seen = ["BILL", "One rate applies.", "PASS"], []
+        monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(str(messages)) or left.pop(0))
+        explain.explain("Why is it so high?", june_bill(), {} if reasons else {"slab_note": "All 339 units"}, reasons=reasons)
+        return "Slab pricing" in seen[1]
+
+    assert shown() and not shown(["Pro-rata bill"])
+    assert explain.with_slab_rule([slab], june_bill()) == [slab]
+
+
 def test_rule_numbers_do_not_make_other_figures_look_supported():
     assert explain.problems("It takes 7 days [R1].", "[R7] A rule.", "Why?", rules=7)
     assert not explain.problems("It is a rule [R7].", "[R7] A rule.", "Why?", rules=7)

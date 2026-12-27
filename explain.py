@@ -8,7 +8,7 @@ from calculator import adjustment_note, change_note, history_note
 from escalate import gap_reasons
 from llm import chat
 from schema import Bill
-from search import load_clauses, search
+from search import covers, load_clauses, search
 
 NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 RULES = Path(__file__).parent / "tariffs" / "rules.md"
@@ -44,6 +44,7 @@ Reply in at most 5 short sentences, all in the language named after the question
 If the question is about the bill but CONTEXT does not answer it, say a person needs to check."""
 CITE = """
 First match the customer's words to the rules, which list what customers may call each thing, such as "qist".
+When you say that one rate applies to all units, that is the slab pricing rule, so end that sentence with its number.
 If the question is about how something works and not about the size of this bill, do not explain why the bill is high.
 Some RULES are numbered [R1], [R2] and so on. When a sentence uses a numbered one, end that sentence with its number, such as [R2].
 Use a rule only if it answers the question, and ignore the others. Never name a law, document or page yourself.
@@ -239,6 +240,14 @@ def find_clauses(question: str, bill: Bill) -> list[dict]:
                 raise
 
 
+def with_slab_rule(clauses: list[dict], bill: Bill) -> list[dict]:
+    """Add the slab rule if the search missed it. It priced the bill, and "why is it high?" shares no words with it."""
+    if any(clause.get("id") == "slab-benefit" for clause in clauses):
+        return clauses
+    return clauses + [clause for clause in load_clauses() if clause.get("id") == "slab-benefit"
+                      and bill.billing_month and covers(clause, bill.billing_month, bill.company)]
+
+
 def allowed_clauses(clauses: list[dict], question: str) -> list[dict]:
     """Hide what models bring up unasked and get wrong: protected rates, fixed charge and income tax."""
     clauses = [c for c in clauses if not c["topic"].lower().startswith(left_out(question))]
@@ -365,7 +374,10 @@ def explain(question: str, bill: Bill, result: dict | None, rules: str | None = 
     if topic == "MIXED":
         question = chat([{"role": "system", "content": BILL_PART}, {"role": "user", "content": question}],
                         max_tokens=200).strip() or question
-    clauses = [] if rules is not None else allowed_clauses(find_clauses(question, bill), question)
+    clauses = [] if rules is not None else find_clauses(question, bill)
+    if rules is None and result and not reasons and not bill.protected:
+        clauses = with_slab_rule(clauses, bill)
+    clauses = allowed_clauses(clauses, question)
     rules = usable_rules(rules if rules is not None else RULES.read_text(encoding="utf-8"))
     if not talks_about_protected(question):
         # Models tend to claim a customer lost or can regain protected rates, which nobody has checked.
