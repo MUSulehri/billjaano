@@ -52,7 +52,7 @@ clauses:
     quote: consumers mean Non-ToU residential consumers consuming
     document: sro1167
     page: 24
-    checked: false
+    checked: true
     from: "2022-07"
     note: GEPCO's and MEPCO's terms of January 2026 repeat this definition.
   - id: lifeline-status
@@ -62,7 +62,7 @@ clauses:
     quote: having maximum of last twelve months and current month's consumption
     document: sro1167
     page: 24
-    checked: false
+    checked: true
     from: "2022-07"
   - id: slab-benefit
     topic: Slab pricing
@@ -71,7 +71,7 @@ clauses:
     quote: only protected residential consumers will be given the benefit of one previous slab
     document: soir2025
     page: 251
-    checked: false
+    checked: true
     from: "2022-07"
     note: The document states only the second sentence. The first follows from it and from bills that reconciled.
   - id: fixed-charge-2026
@@ -82,7 +82,7 @@ clauses:
     note: That it differs by slab comes from the rate table on the same page and tariffs/2026.yaml. Check it there.
     document: tariff2026
     page: 5
-    checked: false
+    checked: true
     from: "2026-02"
 
   # Adjustments and surcharge
@@ -93,7 +93,7 @@ clauses:
     quote: Shall be shown separately in the consumers' bills on the basis of units billed to the consumers in the month of April 2025
     document: fca_apr2025
     page: 9
-    checked: false
+    checked: true
     from: "2025-06"
     to: "2025-07"
   - id: fca-2026
@@ -103,7 +103,7 @@ clauses:
     quote: separately in the consumers' bills on the basis of units billed to the consumers in the month of March 2026
     document: fca_mar2026
     page: 9
-    checked: false
+    checked: true
     from: "2026-03"
     to: "2026-11"
   - id: ffca
@@ -113,7 +113,7 @@ clauses:
     quote: FFCA shall be charged on units billed during the month in which FFCA is being applied
     document: sro2353
     page: 6
-    checked: false
+    checked: true
     from: "2026-12"
     to: "2027-02"
   - &qta
@@ -124,7 +124,7 @@ clauses:
     quote: in a period of 03 months i.e. May 2025 to July 2025
     document: sro769
     page: 1
-    checked: false
+    checked: true
     from: "2025-05"
     to: "2025-07"
   - <<: *qta
@@ -132,7 +132,7 @@ clauses:
     quote: in a period of 03 months i.e. March 2026 to May 2026
     document: sro459
     page: 1
-    checked: false
+    checked: true
     from: "2026-03"
     to: "2026-05"
   - <<: *qta
@@ -140,7 +140,7 @@ clauses:
     quote: in a period of 03 months i.e. June, July and August 2026
     document: sro953
     page: 1
-    checked: false
+    checked: true
     from: "2026-06"
     to: "2026-08"
   - <<: *qta
@@ -148,7 +148,7 @@ clauses:
     quote: in a period of 03 months i.e. September to November 2026
     document: sro1501
     page: 1
-    checked: false
+    checked: true
     from: "2026-09"
     to: "2026-11"
   - <<: *qta
@@ -156,7 +156,7 @@ clauses:
     quote: in a period of 03 months i.e. December 2026 to February 2027
     document: sro2356
     page: 1
-    checked: false
+    checked: true
     from: "2026-12"
     to: "2027-02"
   - id: surcharge
@@ -166,7 +166,7 @@ clauses:
     quote: under the Debt Service Surcharge (DSS) for the next many years
     document: soir2025
     page: 38
-    checked: false
+    checked: true
     note: Check that this is the charge printed as "FC surcharge" on the bill. The SRO itself has not been found.
 
   # Taxes and fees
@@ -177,7 +177,7 @@ clauses:
     quote: there shall be charged, levied and paid a tax known as sales tax at the rate of
     document: sales_tax
     page: 27
-    checked: false
+    checked: true
     from: "2024-07"
     note: The copy of June 2024 gives the same rate. Changes made by the Finance Act 2026 were not checked.
   - id: gst-base
@@ -187,7 +187,7 @@ clauses:
     quote: excluding the amount of late payment surcharge and the amount of sales tax
     document: sales_tax
     page: 26
-    checked: false
+    checked: true
     from: "2024-07"
   - id: income-tax
     topic: Income tax on home bills
@@ -197,7 +197,7 @@ clauses:
     note: That GST is included comes from the explanation in section 235, on page 498.
     document: income_tax
     page: 574
-    checked: false
+    checked: true
     from: "2021-07"
   - id: income-tax-exempt
     topic: Who does not pay income tax on the bill
@@ -206,7 +206,7 @@ clauses:
     quote: consumer of electricity if his name appears on the Active Taxpayers' List
     document: income_tax
     page: 498
-    checked: false
+    checked: true
     from: "2021-07"
   - id: electricity-duty
     topic: Electricity duty (Punjab)
@@ -215,7 +215,7 @@ clauses:
     quote: Electricity Duty on the amount of the variable charges or the supply charges worked out according to electricity tariff
     document: punjab_duty
     page: null
-    checked: false
+    checked: true
     companies: [LESCO, FESCO, GEPCO, MEPCO]
   - id: tv-fee
     topic: TV fee
@@ -224,7 +224,7 @@ clauses:
     quote: The abolition of Rs 35 PTV fee from electricity bills
     document: ptv
     page: null
-    checked: false
+    checked: true
     from: "2025-07"
     note: A news report, not the notification. It does not give the month. July 2025 comes from bills.
 
@@ -244,7 +244,7 @@ clauses:
     quote: falls on a holiday, the due date shall be the next working day
     document: csm
     page: 48
-    checked: false
+    checked: true
   - id: late-bill
     topic: Bill delivered late
     also: [bill late mila, late delivery, bill nahi mila]
@@ -252,7 +252,7 @@ clauses:
     quote: extend the due date for payment without LPS
     document: csm
     page: 65
-    checked: false
+    checked: true
   - &late
     id: late-payment-gepco
     topic: Late payment surcharge
@@ -261,7 +261,7 @@ clauses:
     quote: 5% may be levied for next three (03) days after the due date and thereafter 10% LPS may be charged
     document: gepco2026
     page: 57
-    checked: false
+    checked: true
     from: "2026-01"
     companies: [GEPCO]
     note: Not confirmed for FESCO, LESCO or IESCO. Check the month it took effect.
@@ -294,7 +294,7 @@ clauses:
     quote: until full payment along with late payment surcharge or payment in
     document: csm
     page: 54
-    checked: false
+    checked: true
 
   # Meters and readings
   - id: meter-challenge
@@ -312,7 +312,7 @@ clauses:
     quote: immediately on cost of DISCO and due credit be given for excessive
     document: csm
     page: 41
-    checked: false
+    checked: true
   - id: meter-slow
     topic: Meter found to be slow
     also: [meter slow, defective meter, slowness]
@@ -320,7 +320,7 @@ clauses:
     quote: changed immediately on cost of DISCO and due slowness shall be charged to the consumer for two previous billing cycles
     document: csm
     page: 41
-    checked: false
+    checked: true
   - id: meter-average
     topic: Average billing while a meter is faulty
     also: [average bill, display wash, meter band, andaza bill]
@@ -328,7 +328,7 @@ clauses:
     quote: of the last eleven months whichever is higher for a maximum period of two months
     document: csm
     page: 40
-    checked: false
+    checked: true
   - id: meter-replacement
     topic: Replacing a defective meter
     also: [defective meter, burnt meter, meter jal gaya, new meter]
@@ -336,7 +336,7 @@ clauses:
     quote: No previous charging shall be made against the consumer account if the meter was correct till the last billing cycle
     document: csm
     page: 39
-    checked: false
+    checked: true
   - id: reading-photo
     topic: Meter reading photo
     also: [snapshot, meter photo, tasveer, reading proof]
@@ -344,7 +344,7 @@ clauses:
     quote: Taking snapshots of meter readings of all consumer categories is mandatory
     document: csm
     page: 46
-    checked: false
+    checked: true
   - id: pro-rata
     topic: Pro-rata bill
     also: [pro rata, extra days, 33 days, late reading, slab change]
@@ -362,7 +362,7 @@ clauses:
     quote: accumulated to give slab benefit/relief to the consumers
     document: csm
     page: 49
-    checked: false
+    checked: true
 
   # Complaints
   - id: wrong-bill
@@ -372,7 +372,7 @@ clauses:
     quote: Errors in bills arising from wrong meter readings, wrong calculation of charges, etc (within 7 days from the receipt of complaint)
     document: csm
     page: 65
-    checked: false
+    checked: true
   - id: wrong-tariff
     topic: Charged on the wrong tariff
     also: [wrong category, commercial rate, ghalat tariff]
@@ -380,7 +380,7 @@ clauses:
     quote: higher tariff has been charged to the consumer then adjustment/ credit for six (6) months be allowed retrospectively
     document: csm
     page: 53
-    checked: false
+    checked: true
   - id: duplicate-bill
     topic: Duplicate bill
     also: [duplicate, bill copy, bill download]
@@ -388,7 +388,7 @@ clauses:
     quote: electricity bills from the DISCO's website
     document: csm
     page: 66
-    checked: false
+    checked: true
   - id: escalate-complaint
     topic: If the company does not help
     also: [NEPRA complaint, POI, appeal, electric inspector]
@@ -396,4 +396,4 @@ clauses:
     quote: The consumer may file a complaint with Provincial Office of Inspection in respect of metering, billing and collection
     document: csm
     page: 81
-    checked: false
+    checked: true

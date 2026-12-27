@@ -230,12 +230,13 @@ def find_clauses(question: str, bill: Bill) -> list[dict]:
     clauses = load_clauses()
     if not clauses or not bill.billing_month:
         return []
-    try:
-        found = search(question, bill.billing_month, bill.company, clauses, "reranked")
-    except Exception:
-        # The search service is down. Shared words still find most rules, and the reply is checked either way.
-        found = search(question, bill.billing_month, bill.company, clauses, "keywords")
-    return [clause for clause, _ in found]
+    for method in ("reranked", "both", "keywords"):
+        try:
+            return [clause for clause, _ in search(question, bill.billing_month, bill.company, clauses, method)]
+        except Exception:
+            # A search service is down. The next method needs less, and the reply is checked either way.
+            if method == "keywords":
+                raise
 
 
 def allowed_clauses(clauses: list[dict], question: str) -> list[dict]:

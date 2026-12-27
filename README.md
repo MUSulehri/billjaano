@@ -14,6 +14,16 @@ Scope: residential (A-1) bills from government DISCOs. Everything else is referr
     cp .env.example .env           # then put your Hugging Face token in .env; never commit it
     streamlit run app.py
 
+## Sources in replies
+
+Replies about rules cite the official document and page. Each rule is a short clause in `rules/clauses.yaml` that
+a person has compared with the document. A question is matched to clauses by shared words and by meaning
+(BGE-M3 vectors in Postgres with pgvector), then a reranker picks the best five. The model marks the rules it used,
+and code writes the source line, so it cannot invent a document or page.
+
+To use Postgres, put `DATABASE_URL` in `.env` and run `python load_db.py`, again after each edited clause.
+Without a database, or when it is down, the vectors saved in `rules/vectors.npz` are used and results are the same.
+
 ## Deploy (Streamlit Community Cloud)
 
 1. Sign in at share.streamlit.io with GitHub, choose **Create app**, and pick this repository, branch `main`
@@ -24,6 +34,7 @@ Scope: residential (A-1) bills from government DISCOs. Everything else is referr
        HF_MODEL = "Qwen/Qwen3-VL-235B-A22B-Instruct"
        HF_PROVIDER = "parasail"
        APP_PASSWORD = "a long access code"
+       DATABASE_URL = "postgresql://..."      # optional
 
    Without `APP_PASSWORD`, anyone with the link can use your Hugging Face credit.
 3. Pushing to `main` updates the live app.

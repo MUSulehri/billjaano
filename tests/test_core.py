@@ -553,19 +553,22 @@ def test_sources_are_not_passed_on_as_chat(monkeypatch):
     assert "Helpdesk: Yes." in seen[0] and "example.org" not in seen[0]
 
 
-def test_the_search_falls_back_to_shared_words(monkeypatch):
+@pytest.mark.parametrize("down,tried", [
+    (["reranked"], ["reranked", "both"]), (["reranked", "both"], ["reranked", "both", "keywords"]),
+])
+def test_a_simpler_search_is_used_when_a_service_is_down(monkeypatch, down, tried):
     methods = []
 
     def search(question, month, company, clauses, method):
         methods.append(method)
-        if method == "reranked":
+        if method in down:
             raise RuntimeError("busy")
         return [(RULE, 1.0)]
 
     monkeypatch.setattr(explain, "load_clauses", lambda include_unchecked=False: [RULE])
     monkeypatch.setattr(explain, "search", search)
     assert explain.find_clauses("Can I pay in parts?", june_bill()) == [RULE]
-    assert methods == ["reranked", "keywords"]
+    assert methods == tried
 
 
 def test_rules_that_models_misuse_are_shown_only_when_asked():

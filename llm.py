@@ -3,6 +3,7 @@ import os
 import time
 from pathlib import Path
 
+import httpx2
 from dotenv import load_dotenv
 from huggingface_hub import InferenceClient, get_session
 from huggingface_hub.errors import HfHubHTTPError, InferenceTimeoutError
@@ -50,13 +51,19 @@ def rerank(question: str, texts: list[str]) -> list[float]:
 
     def call():
         response = get_session().post(
-            f"https://router.huggingface.co/hf-inference/models/{RERANKER}", timeout=30,
+            f"https://router.huggingface.co/hf-inference/models/{RERANKER}", timeout=10,
             headers={"Authorization": f"Bearer {token}"},
             json={"inputs": [{"text": question, "text_pair": text} for text in texts]})
         hf_raise_for_status(response)
         return response.json()
 
-    return [row[0]["score"] for row in _patiently(call)]
+    for last_try in (False, True):
+        try:
+            return [row[0]["score"] for row in _patiently(call)]
+        except httpx2.TimeoutException as error:
+            # It normally answers in a second or two but sometimes hangs, and then a second try usually works.
+            if last_try:
+                raise RuntimeError(BUSY) from error
 
 
 def chat(messages, max_tokens=1200) -> str:

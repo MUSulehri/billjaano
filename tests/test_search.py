@@ -1,3 +1,4 @@
+import httpx2
 import numpy as np
 import pytest
 
@@ -78,6 +79,28 @@ def test_only_new_clauses_are_sent_to_the_model(fake_model):
 def test_a_bill_no_rule_covers_finds_nothing(monkeypatch):
     monkeypatch.setattr(llm, "embed", None)   # calling it would fail
     assert search.search("What is FCA?", "2026-05", "K-Electric", CLAUSES) == []
+
+
+@pytest.mark.parametrize("hangs,works", [(1, True), (2, False)])
+def test_a_hanging_reranker_is_asked_twice(monkeypatch, hangs, works):
+    calls = []
+
+    class Session:
+        def post(self, *_, **__):
+            calls.append(1)
+            if len(calls) <= hangs:
+                raise httpx2.ReadTimeout("slow")
+            return type("Response", (), {"json": lambda self: [[{"score": 0.9}]]})()
+
+    monkeypatch.setenv("HF_TOKEN", "token")
+    monkeypatch.setattr(llm, "get_session", Session)
+    monkeypatch.setattr(llm, "hf_raise_for_status", lambda response: None)
+    if works:
+        assert llm.rerank("Why?", ["a"]) == [0.9]
+    else:
+        with pytest.raises(RuntimeError, match="busy"):
+            llm.rerank("Why?", ["a"])
+    assert len(calls) == 2
 
 
 def test_the_reranker_is_sent_question_and_clause_together(monkeypatch):

@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+import db
 import llm
 from calculator import CITIES
 from escalate import K_ELECTRIC
@@ -63,9 +64,14 @@ def _saved_vectors(path: str, _changed: int) -> dict:
         return dict(zip(file["keys"].tolist(), file["vectors"]))
 
 
+def key_of(text: str) -> str:
+    """Changes with the text and the model, so an old vector is never used for a new text."""
+    return hashlib.sha256(f"{llm.EMBEDDER}\n{text}".encode()).hexdigest()
+
+
 def clause_vectors(texts: list[str], path=VECTORS) -> np.ndarray:
     """Vectors saved with the project, so only new or changed clauses are sent to the model."""
-    keys = [hashlib.sha256(f"{llm.EMBEDDER}\n{text}".encode()).hexdigest() for text in texts]
+    keys = [key_of(text) for text in texts]
     path = Path(path)
     saved = dict(_saved_vectors(str(path), path.stat().st_mtime_ns)) if path.exists() else {}
     missing = [i for i, key in enumerate(keys) if key not in saved]
@@ -74,6 +80,15 @@ def clause_vectors(texts: list[str], path=VECTORS) -> np.ndarray:
             saved[keys[i]] = np.asarray(vector, dtype=np.float32)
         np.savez_compressed(path, keys=np.array(list(saved)), vectors=np.array(list(saved.values()), dtype=np.float32))
     return np.array([saved[key] for key in keys])
+
+
+def meaning_scores(texts: list[str], vector, path=VECTORS) -> list[float]:
+    """How close each text is to the question, from Postgres if it is set up and answers, or else from the file."""
+    keys = [key_of(text) for text in texts]
+    found = db.similarities(keys, vector)
+    if found is not None:
+        return [found[key] for key in keys]
+    return (clause_vectors(texts, path) @ np.asarray(vector)).tolist()
 
 
 def best_first(scores) -> list[int]:
@@ -102,7 +117,7 @@ def search(question: str, month: str, company: str | None, clauses: list[dict], 
         scores = keywords
     else:
         vector = llm.embed([question])[0] if vector is None else vector
-        scores = (clause_vectors(texts, vectors_path) @ np.asarray(vector)).tolist()
+        scores = meaning_scores(texts, vector, vectors_path)
         if method in ("both", "reranked"):
             # A keyword score of 0 says nothing, so those clauses keep the order found by meaning.
             by_meaning = best_first(scores)

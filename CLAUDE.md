@@ -9,6 +9,7 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
     python evals/run_eval.py
     python evals/run_search.py --misses     # scores the clause search
     python evals/run_replies.py --show      # real replies with their sources
+    python load_db.py                       # copies the clauses into Postgres
     streamlit run app.py
 
 ## Rules
@@ -44,7 +45,11 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
 - Replies cite clauses from `rules/clauses.yaml`, found by `search.py` (keywords, BGE-M3 vectors, then a reranker).
   Only clauses with `checked: true` are used, and only a person sets that. Until all are checked, `tariffs/rules.md` is used too.
   The model marks rules as [R1]; code checks each mark and writes the source line. After editing a clause run
-  `evals/run_search.py`, which also updates `rules/vectors.npz`, and commit both.
+  `evals/run_search.py`, which also updates `rules/vectors.npz`, and commit both. Then run `load_db.py`.
+- `db.py` compares vectors in Neon (Postgres with pgvector, `DATABASE_URL`). If it fails or is out of date, `search.py` uses
+  `rules/vectors.npz`. The file alone says which clauses are checked. Only public rules go in the database.
+- GitHub runs the tests on every push. `tests/test_db.py` needs `TEST_DATABASE_URL` for its Postgres test: never point it at
+  the real database, since it replaces the rows.
 - `evals/questions.yaml` holds back 30 questions. Run `run_search.py --final` once, after the clauses are checked.
 
 ## Next
