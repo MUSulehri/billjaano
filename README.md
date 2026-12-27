@@ -24,6 +24,17 @@ and code writes the source line, so it cannot invent a document or page.
 To use Postgres, put `DATABASE_URL` in `.env` and run `python load_db.py`, again after each edited clause.
 Without a database, or when it is down, the vectors saved in `rules/vectors.npz` are used and results are the same.
 
+Search score on 30 questions held back from tuning, 27 of which have an answer in the clauses (28 December 2026):
+
+| Method | Right clause first | In the top 3 | In the top 5 |
+|---|---|---|---|
+| Shared words (BM25) | 12 | 17 | 19 |
+| Meaning (BGE-M3) | 21 | 27 | 27 |
+| Both | 20 | 26 | 27 |
+| Both, then reranked (used by the app) | 21 | 26 | 27 |
+
+The set is small, and 11 of the 27 are in Urdu script. This scores the search, not the wording of the replies.
+
 ## Deploy (Streamlit Community Cloud)
 
 1. Sign in at share.streamlit.io with GitHub, choose **Create app**, and pick this repository, branch `main`
@@ -34,7 +45,7 @@ Without a database, or when it is down, the vectors saved in `rules/vectors.npz`
        HF_MODEL = "Qwen/Qwen3-VL-235B-A22B-Instruct"
        HF_PROVIDER = "parasail"
        APP_PASSWORD = "a long access code"
-       DATABASE_URL = "postgresql://..."      # optional
+       DATABASE_URL = "postgresql://..."      # optional; use a login that can only read the clauses table
 
    Without `APP_PASSWORD`, anyone with the link can use your Hugging Face credit.
 3. Pushing to `main` updates the live app.

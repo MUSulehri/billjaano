@@ -50,7 +50,9 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
   `rules/vectors.npz`. The file alone says which clauses are checked. Only public rules go in the database.
 - GitHub runs the tests on every push. `tests/test_db.py` needs `TEST_DATABASE_URL` for its Postgres test: never point it at
   the real database, since it replaces the rows.
-- `evals/questions.yaml` holds back 30 questions. Run `run_search.py --final` once, after the clauses are checked.
+- `evals/questions.yaml` holds back 30 questions. `run_search.py --final` was run once, on 28 December 2026 (scores in README.md).
+  Do not tune on them or run them again; a new final score needs new questions.
+- The live app must use the read-only login: `APP_DATABASE_URL` in `.env` goes in Streamlit's secrets as `DATABASE_URL`.
 
 ## Next
 1. Find the surcharge SRO, the protected surcharge rate and the duty percentages, so more bills reconcile.
