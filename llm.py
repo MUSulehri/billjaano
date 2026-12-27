@@ -4,12 +4,57 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from huggingface_hub import InferenceClient
+from huggingface_hub import InferenceClient, get_session
 from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.utils import hf_raise_for_status
 
 ENV_FILE = Path(__file__).parent / ".env"
 WAITS = (3, 6, 12)   # seconds between tries when the shared service is busy
 BUSY = "The AI service is busy. Please try again in a minute."
+EMBEDDER = "BAAI/bge-m3"
+RERANKER = "BAAI/bge-reranker-v2-m3"
+
+
+def _patiently(call):
+    """Try again when the shared service is busy, then give up with a plain message."""
+    for wait in (*WAITS, None):
+        try:
+            return call()
+        except HfHubHTTPError as error:
+            if getattr(error.response, "status_code", None) not in (429, 503):
+                raise
+            if wait is None:
+                raise RuntimeError(BUSY) from error
+            time.sleep(wait)
+
+
+def _token() -> str:
+    load_dotenv(ENV_FILE)
+    if not os.environ.get("HF_TOKEN"):
+        raise RuntimeError("Set HF_TOKEN first, in .env or in the host's secrets")
+    return os.environ["HF_TOKEN"]
+
+
+def embed(texts: list[str]):
+    """One vector per text. Similar meanings point the same way, also across languages."""
+    client = InferenceClient(provider="hf-inference", token=_token(), timeout=30)
+    return _patiently(lambda: client.feature_extraction(texts, model=EMBEDDER, normalize=True))
+
+
+def rerank(question: str, texts: list[str]) -> list[float]:
+    """Score how well each text answers the question. Higher is better."""
+    # The library has no reranking call, so send question and text as pairs to the same service.
+    token = _token()
+
+    def call():
+        response = get_session().post(
+            f"https://router.huggingface.co/hf-inference/models/{RERANKER}", timeout=30,
+            headers={"Authorization": f"Bearer {token}"},
+            json={"inputs": [{"text": question, "text_pair": text} for text in texts]})
+        hf_raise_for_status(response)
+        return response.json()
+
+    return [row[0]["score"] for row in _patiently(call)]
 
 
 def chat(messages, max_tokens=1200) -> str:
@@ -21,13 +66,5 @@ def chat(messages, max_tokens=1200) -> str:
     # The same model reads bills differently at each provider, so use one. "auto" lets Hugging Face choose.
     provider = os.environ.get("HF_PROVIDER") or "parasail"
     client = InferenceClient(model=model, token=token, provider=provider, timeout=90)
-    for wait in (*WAITS, None):
-        try:
-            response = client.chat_completion(messages=messages, max_tokens=max_tokens, temperature=0)
-            return response.choices[0].message.content or ""
-        except HfHubHTTPError as error:
-            if getattr(error.response, "status_code", None) not in (429, 503):
-                raise
-            if wait is None:
-                raise RuntimeError(BUSY) from error
-            time.sleep(wait)
+    response = _patiently(lambda: client.chat_completion(messages=messages, max_tokens=max_tokens, temperature=0))
+    return response.choices[0].message.content or ""
