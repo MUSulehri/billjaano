@@ -62,9 +62,9 @@ questions:
   - {q: "My bill arrived only two days before the last date. What can I do?", lang: en, month: 2026-10, company: FESCO, want: [late-bill]}
   - {q: "Bill bohat late mila, jurmana maaf ho sakta hai?", lang: ur-latn, month: 2026-06, company: GEPCO, want: [late-bill]}
   - {q: "بل دیر سے ملا ہے، کیا تاریخ بڑھ سکتی ہے؟", lang: ur, month: 2026-12, company: MEPCO, want: [late-bill]}
-  - {q: "What happens if I pay four days after the due date?", lang: en, month: 2026-05, company: MEPCO, want: [late-payment-2026]}
-  - {q: "Late fee kitni lagti hai?", lang: ur-latn, month: 2026-08, company: GEPCO, want: [late-payment-2026]}
-  - {q: "How much extra if I miss the last date by one day?", lang: en, month: 2026-11, company: GEPCO, want: [late-payment-2026], held_back: true}
+  - {q: "What happens if I pay four days after the due date?", lang: en, month: 2026-05, company: MEPCO, want: [late-payment-mepco]}
+  - {q: "Late fee kitni lagti hai?", lang: ur-latn, month: 2026-08, company: GEPCO, want: [late-payment-gepco]}
+  - {q: "How much extra if I miss the last date by one day?", lang: en, month: 2026-11, company: GEPCO, want: [late-payment-gepco], held_back: true}
   - {q: "Can I pay this bill in parts?", lang: en, month: 2026-05, company: MEPCO, want: [instalments]}
   - {q: "Bill ki qist ho sakti hai?", lang: ur-latn, month: 2025-06, company: FESCO, want: [instalments]}
   - {q: "میرے پاس پورے پیسے نہیں، کیا قسطیں ہو سکتی ہیں؟", lang: ur, month: 2026-09, company: LESCO, want: [instalments], held_back: true}

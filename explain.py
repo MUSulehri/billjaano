@@ -8,6 +8,7 @@ from calculator import adjustment_note, change_note, history_note
 from escalate import gap_reasons
 from llm import chat
 from schema import Bill
+from search import load_clauses, search
 
 NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 RULES = Path(__file__).parent / "tariffs" / "rules.md"
@@ -41,6 +42,16 @@ meter, and never say that it is or is not faulty.
 Write months by name, such as June 2024.
 Reply in at most 5 short sentences, all in the language named after the question.
 If the question is about the bill but CONTEXT does not answer it, say a person needs to check."""
+CITE = """
+First match the customer's words to the rules, which list what customers may call each thing, such as "qist".
+If the question is about how something works and not about the size of this bill, do not explain why the bill is high.
+Some RULES are numbered [R1], [R2] and so on. When a sentence uses a numbered one, end that sentence with its number, such as [R2].
+Use a rule only if it answers the question, and ignore the others. Never name a law, document or page yourself.
+Say only what the rule says. Nobody has checked whether the company followed a rule on this bill, so never say that
+what it did is allowed, right or wrong. Tell the customer what the rule gives them, and that a person can check.
+A bill does not show whether the customer is on the Active Taxpayers' List, so never say that they are or are not.
+CONTEXT is only part of the bill, so never say that something is missing from it or not shown on it.
+If no rule answers the question and the bill facts do not either, say a person needs to check."""
 
 UNVERIFIED = """
 This bill has NOT been verified. Its figures were read from a photo and may be wrong.
@@ -65,11 +76,16 @@ UNCLEAR = {
 # Common Roman Urdu words that are not also English words.
 ROMAN_URDU = set("""hai hain ha tha thi kya kyun kyu kyon kon kaun kab kahan kitna kitne kitni kaise kesay kaisay kese
     mera meri mere meray mujhe mujhay mein ka ki ke ko nahi nhi nahin aur bhi yeh ye woh wo is se ho hoga hogi
-    aya aap ap batao bataen karo karein kron karna krna agle aglay mahine mahinay zyada ziada kam bijli""".split()) - {"is", "ho"}
+    aya aap ap batao bataen karo karein kron karna krna agle aglay mahine mahinay zyada ziada kam bijli
+    tak par phir agar abhi kab kahin kis jab sab saray koi kuch aik hun hoon hum tum un unka apna apni apne wala wali walay
+    sakta sakti sakte lagta lagti lagte laga lagi lage lagay lagega lagegi lagenge milta milti milte mila mile milega milegi
+    milenge hota hoti hote hogaya gaya gayi gaye raha rahi rahe diya diye dena deni dene deta dete liya lena liye karna karwana
+    karwaun karwa chahiye theek ghalat kharab naya naye purana purane paisa paisay paise rupay qist qisten jama din dino
+    tareekh ghar walay""".split()) - {"is", "ho"}
 TOPIC = """A customer sent this message to an electricity bill helpdesk. It may be in English or Roman Urdu.
 Reply with one word:
 BILL if all of it is about their bill, units, rates, taxes, due date, payment, meter, electricity company or
-electricity use. A general complaint about a bill, or asking to lower it, is BILL.
+electricity use. Supply cut off or restored, connections, and complaints about the company are BILL. A general complaint about a bill, or asking to lower it, is BILL.
 Asking what a bill term means is BILL: GST, QTA, FCA, FPA, FC surcharge, fixed charges, electricity duty,
 TV fee, slab, protected, arrears, sanctioned load.
 OTHER if it asks nothing about those. Saying the bill is fine and then asking something else is OTHER.
@@ -97,14 +113,19 @@ Answer FAIL if any of these is true:
 - REPLY says something about this bill, a charge or a rule that CONTEXT contradicts or does not contain, such as
   mixing up two months, a wrong reason, or saying a charge raised the bill when it lowered it.
 - REPLY says the meter or its reading is right, wrong, faulty or not faulty. A bill cannot show that.
+- REPLY marks a sentence with a rule number such as [R2], and that rule does not say it or is about something else.
+- REPLY says that what the company did on this bill is allowed, right or wrong.
+- REPLY says how a rule, right or procedure works and no rule in CONTEXT says so.
 - REPLY promises a refund or reduction, or is rude.
 - CONTEXT has why_not_verified, and REPLY calls the bill or a charge correct or wrong.
+Explaining how to have a meter checked, from a rule, is fine. Facts about this bill need no rule number.
 Otherwise answer PASS. Saying that a person needs to check is a proper answer. Leaving out other charges, short
 wording, and the language or spelling used are not reasons to fail. Do not redo the arithmetic.
 Reply with PASS, or with FAIL: and one short reason."""
 THANKS = re.compile(r"\W*((ok(ay)?|theek hai|acha|great)\W+)?(thanks?( you)?( so much| a lot)?|thx|shukriya|shukria|bohat shukriya|meherbani)\W*",
                     re.IGNORECASE)
 WELCOME = "You're welcome. Is there anything else about this bill?"
+SOURCE = "Source:"
 FALLBACK = "I could not produce a verified answer. Please refer this bill to a person."
 
 
@@ -137,6 +158,37 @@ def predicts_adjustments(text: str) -> bool:
     return any(ADJUSTMENT.search(s) and LATER.search(s) for s in sentences)
 
 
+ON_LIST = re.compile(r"\b(is|are|isn't|aren't) (not )?(on|in)\b|\b(list|naam)\b.*\b(nahi|nahin|shamil|mojood|maujood)\b")
+
+
+def claims_taxpayer_status(text: str) -> bool:
+    """True if a sentence says the customer is or is not on the taxpayers' list, which no bill shows."""
+    sentences = re.split(r"[!?\n]|\.(?!\d)", text.lower().replace("\u2019", "'"))
+    return any("taxpayer" in s and ON_LIST.search(s) and not re.search(r"\b(if|whether|unless|agar|whose|jin|jis)\b", s)
+               for s in sentences)
+
+
+SAME_FIXED_CHARGE = re.compile(r"(\bnot|n't) (depend|change|vary|based)\b.{0,40}\b(units?|usage|slab)\b|\bregardless of\b.{0,30}\b(units?|usage|slab)\b"
+                               r"|\b(units?|slab)\b.{0,30}\b(par|pe) (depend|munhasir) nah?i"
+                               r"|\bna(hi)? ke (units?|usage|istemal|slab)\b|\bchahe\b.{0,30}\b(usage|units?|istemal)\b.{0,20}\bkam\b.{0,20}\bzyada\b")
+
+
+def misstates_fixed_charge(text: str) -> bool:
+    """True if a reply says the fixed charge is the same whatever the usage. It rises with the slab."""
+    return "fixed" in text.lower() and SAME_FIXED_CHARGE.search(text.lower().replace("\u2019", "'")) is not None
+
+
+VERDICT = re.compile(r"\b(this|that|which|it|yeh|ye) (is|was|bilkul )?\s*(not )?(allowed|permitted|legal|illegal|jaiz|ghalat hai)\b"
+                     r"|\bwhat the rules? (allows?|permits?)\b")
+SCALED = re.compile(r"\bunits (were|have been|got) (scaled|split|adjusted|moved)\b|\bextra units (were )?moved\b")
+
+
+def judges_the_company(text: str) -> bool:
+    """True if a reply rules on what the company did, or says a late reading was corrected. Nobody has checked either."""
+    return any((VERDICT.search(s) and not re.search(r"\b(if|whether|agar)\b", s)) or SCALED.search(s)
+               for s in re.split(r"[!?\n]|\.(?!\d)", text.lower()))
+
+
 SENTENCE = re.compile(r"(?:[^.!?\n]|\.(?=\d))+[.!?\n]*\s*")
 
 
@@ -145,8 +197,65 @@ def without_predictions(reply: str) -> str:
     return "".join(s for s in SENTENCE.findall(reply) if not predicts_adjustments(s)).strip()
 
 
-def problems(reply: str, context: str, question: str) -> list[str]:
-    found = [] if reply.strip() else ["The reply is empty."]
+MARK = re.compile(r"\s*\[(R\d+(?:\s*,\s*R\d+)*)\]")
+
+
+def cited(reply: str) -> list[int]:
+    """The rule numbers a reply uses, in the order they appear."""
+    return list(dict.fromkeys(int(n) for mark in MARK.findall(reply) for n in re.findall(r"\d+", mark)))
+
+
+FIELD = re.compile(r"\s*[\[(]\w+_\w+[\])]")
+
+
+def unmarked(text: str) -> str:
+    """Drop rule numbers, and names of internal fields that a model cites as if they were rules."""
+    return FIELD.sub("", MARK.sub("", text))
+
+
+def sources(clauses: list[dict]) -> str:
+    """Links written by code from the clause file, so the model cannot make one up."""
+    pages = {}
+    for clause in clauses:
+        document = clause["document"]
+        pages.setdefault((document["title"], document["url"]), set()).add(clause.get("page"))
+    lines = []
+    for (title, url), found in pages.items():
+        links = [f"[page {page}](<{url}#page={page}>)" for page in sorted(page for page in found if page)]
+        lines.append(f"{title}, " + ", ".join(links) if links else f"[{title}](<{url}>)")
+    return f"{SOURCE} " + " · ".join(lines) if lines else ""
+
+
+def find_clauses(question: str, bill: Bill) -> list[dict]:
+    clauses = load_clauses()
+    if not clauses or not bill.billing_month:
+        return []
+    try:
+        found = search(question, bill.billing_month, bill.company, clauses, "reranked")
+    except Exception:
+        # The search service is down. Shared words still find most rules, and the reply is checked either way.
+        found = search(question, bill.billing_month, bill.company, clauses, "keywords")
+    return [clause for clause, _ in found]
+
+
+def allowed_clauses(clauses: list[dict], question: str) -> list[dict]:
+    """Hide what models bring up unasked and get wrong: protected rates, fixed charge and income tax."""
+    clauses = [c for c in clauses if not c["topic"].lower().startswith(left_out(question))]
+    if talks_about_protected(question):
+        return clauses
+    kept = []
+    for clause in clauses:
+        text = "".join(s for s in SENTENCE.findall(clause["text"]) if not talks_about_protected(s)).strip()
+        if text and not talks_about_protected(clause["topic"]):
+            kept.append({**clause, "text": text})
+    return kept
+
+
+def problems(reply: str, context: str, question: str, rules: int = 0) -> list[str]:
+    found = [] if unmarked(reply).strip() else ["The reply is empty."]
+    if any(not 1 <= n <= rules for n in cited(reply)):
+        found.append(f"Only rules [R1] to [R{rules}] exist." if rules else "There are no numbered rules, so do not cite any.")
+    reply, context = unmarked(reply), unmarked(context)
     numbers = unsupported_numbers(reply, context)
     if numbers:
         found.append("These numbers are not in CONTEXT: " + ", ".join(sorted(str(n) for n in numbers)) + ".")
@@ -154,6 +263,15 @@ def problems(reply: str, context: str, question: str) -> list[str]:
         found.append("The customer did not ask about protected rates, so do not mention them.")
     if predicts_adjustments(reply):
         found.append("Nobody knows whether these adjustments will apply to later bills, so remove that claim.")
+    if re.search(r"\b(CONTEXT|RULES?|[a-z]+_note)\b", reply):
+        found.append("The customer cannot see CONTEXT, RULES or field names, so do not mention them.")
+    if misstates_fixed_charge(reply):
+        found.append("The fixed charge does depend on the slab reached, so correct that.")
+    if judges_the_company(reply) and '"pro_rata": true' not in context:
+        found.append("Nobody has checked what the company did. Say what the rule gives the customer, starting with 'If', "
+                     "and that a person can check. Do not say it is allowed or that units were scaled back.")
+    if claims_taxpayer_status(reply):
+        found.append("The bill does not show whether the customer is on the Active Taxpayers' List: say a person can check.")
     return found
 
 
@@ -166,9 +284,9 @@ def review(reply: str, context: str, question: str) -> str:
     return "" if re.match(r"\W*PASS\b", verdict) else f"A reviewer refused the reply. {verdict[:300]}"
 
 
-def refused(reply: str, context: str, question: str) -> list[str]:
+def refused(reply: str, context: str, question: str, rules: int = 0) -> list[str]:
     """Every check a reply must pass before anyone sees it. The model is asked only once the code finds nothing."""
-    found = problems(reply, context, question)
+    found = problems(reply, context, question, rules)
     if not found:
         found = [reason for reason in [review(reply, context, question)] if reason]
     return found
@@ -196,6 +314,7 @@ def standalone(question: str, earlier: list[tuple[str, str]]) -> str:
     for asked, reply in earlier[-3:]:
         for note in notes:
             reply = reply.replace(note, "")
+        reply = reply.split(f"\n\n{SOURCE}")[0]
         lines += [f"Customer: {asked}", f"Helpdesk: {reply.strip()}"]
     return chat([{"role": "system", "content": STANDALONE},
                  {"role": "user", "content": "EARLIER CHAT:\n" + "\n".join(lines) + f"\n\nNEW MESSAGE:\n{question}"
@@ -245,31 +364,45 @@ def explain(question: str, bill: Bill, result: dict | None, rules: str | None = 
     if topic == "MIXED":
         question = chat([{"role": "system", "content": BILL_PART}, {"role": "user", "content": question}],
                         max_tokens=200).strip() or question
+    clauses = [] if rules is not None else allowed_clauses(find_clauses(question, bill), question)
     rules = usable_rules(rules if rules is not None else RULES.read_text(encoding="utf-8"))
     if not talks_about_protected(question):
         # Models tend to claim a customer lost or can regain protected rates, which nobody has checked.
         rules = "\n".join(line for line in rules.splitlines() if not talks_about_protected(line))
     skip = left_out(question)
     rules = "\n".join(line for line in rules.splitlines() if not line.lower().startswith(tuple(f"- {t}" for t in skip)))
+    if clauses:
+        numbered = "\n".join(f"[R{n}] {clause['topic']} (customers may say: {', '.join(clause['also'])}): {clause['text']}"
+                             for n, clause in enumerate(clauses, 1))
+        # Until every clause is checked, the older rules still cover the topics that are waiting.
+        rules = numbered if len(load_clauses()) == len(load_clauses(include_unchecked=True)) else f"{numbered}\n{rules}"
     if result and "fixed charge" in skip:
         result = {**result, "fixed_note": ""}
     facts = (unverified_facts(bill, result, reasons) if reasons
              else {"bill": bill.model_dump(mode="json"), "calculation": result})
+    for flag in ("pro_rata", "solar_net_metering"):
+        # "false" only means nobody marked it, but models read it as something that was checked.
+        if not getattr(bill, flag):
+            facts["bill_as_read" if reasons else "bill"].pop(flag)
     context = json.dumps(facts, default=str) + "\n\nRULES:\n" + rules
-    messages = [{"role": "system", "content": SYSTEM + (UNVERIFIED if reasons else "")},
+    messages = [{"role": "system", "content": SYSTEM + (CITE if clauses else "") + (UNVERIFIED if reasons else "")},
                 {"role": "user", "content": f"CONTEXT:\n{context}\n\nQUESTION:\n{question}\n\n"
                                             f"REPLY LANGUAGE: {language}"}]
     reply = without_predictions(chat(messages, max_tokens=500))
-    wrong = refused(reply, context, question)
+    wrong = refused(reply, context, question, len(clauses))
     if wrong:
         # One more try, checked just as strictly.
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": " ".join(wrong) + f" Write the whole reply again in {language}, "
                       "without them and without calculating anything."}]
         reply = without_predictions(chat(messages, max_tokens=500))
-        wrong = refused(reply, context, question)
+        wrong = refused(reply, context, question, len(clauses))
     if wrong:
         return FALLBACK
+    source = sources([clauses[n - 1] for n in cited(reply)])
+    reply = unmarked(reply)
     if reasons:
         reply = f"{reply.strip()}\n\n{NOT_VERIFIED[language]}"
-    return f"{reply.strip()}\n\n{OFF_TOPIC[language]}" if topic == "MIXED" else reply
+    if topic == "MIXED":
+        reply = f"{reply.strip()}\n\n{OFF_TOPIC[language]}"
+    return f"{reply.strip()}\n\n{source}" if source else reply

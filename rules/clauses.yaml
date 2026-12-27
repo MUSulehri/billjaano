@@ -67,18 +67,19 @@ clauses:
   - id: slab-benefit
     topic: Slab pricing
     also: [slab, slab benefit, previous slab, rate per unit, mehnga rate]
-    text: Only protected homes keep the cheaper rate for their first block of units. Other homes pay the rate of the slab they reach on all their units.
+    text: Unprotected homes pay the rate of the slab they reach on all their units. Only protected homes keep the cheaper rate for their first block of units.
     quote: only protected residential consumers will be given the benefit of one previous slab
     document: soir2025
     page: 251
     checked: false
     from: "2022-07"
-    note: The second sentence follows from the first and from bills that reconciled. The document states only the first.
+    note: The document states only the second sentence. The first follows from it and from bills that reconciled.
   - id: fixed-charge-2026
     topic: Fixed charge
     also: [fixed charges, per kW, sanctioned load, load charges]
-    text: The fixed charge for homes without a time-of-use meter depends on the sanctioned load in kW. Lifeline homes do not pay it.
+    text: The fixed charge for homes without a time-of-use meter is an amount for each kW of sanctioned load. The amount per kW depends on the slab reached, and is lower in a lower slab. Lifeline homes do not pay it.
     quote: The fixed charges for Non-ToU domestic consumers shall be applicable based on the sanctioned load
+    note: That it differs by slab comes from the rate table on the same page and tariffs/2026.yaml. Check it there.
     document: tariff2026
     page: 5
     checked: false
@@ -191,8 +192,9 @@ clauses:
   - id: income-tax
     topic: Income tax on home bills
     also: [income tax, withholding tax, advance tax, filer, non-filer, active taxpayers list]
-    text: Homes pay 7.5 percent income tax when the monthly bill is Rs 25000 or more. It is not charged if the customer's name is on the Active Taxpayers' List.
+    text: Homes pay 7.5 percent income tax on the whole bill, including GST, when the monthly bill is Rs 25000 or more. It is not charged if the customer's name is on the Active Taxpayers' List.
     quote: 7.5% if the amount of monthly bill is Rs. 25,000 or more
+    note: That GST is included comes from the explanation in section 235, on page 498.
     document: income_tax
     page: 574
     checked: false
@@ -230,11 +232,11 @@ clauses:
   - id: due-date
     topic: Due date
     also: [due date, last date, aakhri tareekh, payment date]
-    text: The due date is within 15 days of the issue date, and the customer must have 7 clear days after the bill is delivered.
+    text: The due date is at most 15 days after the bill's issue date. Those days must include at least 7 clear days after the bill is delivered. The 7 days are not added to the 15.
     quote: The due date for payment of bills shall be within fifteen (15) days from the issue date
     document: csm
     page: 49
-    checked: false
+    checked: true
   - id: due-date-holiday
     topic: Due date on a holiday
     also: [holiday, chutti, sunday, last date]
@@ -251,7 +253,8 @@ clauses:
     document: csm
     page: 65
     checked: false
-  - id: late-payment-2026
+  - &late
+    id: late-payment-gepco
     topic: Late payment surcharge
     also: [LPS, late fee, jurmana, late payment, after due date]
     text: A late payment surcharge of 5 percent may be added for the first 3 days after the due date, and 10 percent after that. It is worked out on the bill without government taxes and duties.
@@ -260,8 +263,14 @@ clauses:
     page: 57
     checked: false
     from: "2026-01"
-    companies: [GEPCO, MEPCO]
-    note: MEPCO's document says the same. Not confirmed for FESCO, LESCO or IESCO. Check the month it took effect.
+    companies: [GEPCO]
+    note: Not confirmed for FESCO, LESCO or IESCO. Check the month it took effect.
+  - <<: *late
+    id: late-payment-mepco
+    document: mepco2026
+    page: 64
+    checked: true
+    companies: [MEPCO]
   - id: instalments
     topic: Paying in instalments
     also: [installment, instalment, qist, kist, aqsaat]
@@ -269,7 +278,7 @@ clauses:
     quote: The remaining installments shall be paid with markup @ 14% (per annum) on pro-rata basis
     document: csm
     page: 50
-    checked: false
+    checked: true
   - id: disconnection
     topic: Disconnection for not paying
     also: [bijli kat, connection cut, disconnect, unpaid bill]
@@ -277,7 +286,7 @@ clauses:
     quote: No connection shall be disconnected on default of one month bill
     document: csm
     page: 54
-    checked: false
+    checked: true
   - id: reconnection
     topic: Getting supply back
     also: [reconnection, bijli wapis, restore]
@@ -295,7 +304,7 @@ clauses:
     quote: meter challenge fee (i.e. Rs. 500/- for single phase and Rs. 1000/- for
     document: csm
     page: 41
-    checked: false
+    checked: true
   - id: meter-fast
     topic: Meter found to be fast
     also: [meter tez, fast meter, refund, credit]
@@ -339,7 +348,7 @@ clauses:
   - id: pro-rata
     topic: Pro-rata bill
     also: [pro rata, extra days, 33 days, late reading, slab change]
-    text: If the reading was taken late and the billing period ran too long, the units are scaled back to a normal month. When that keeps them within a lower slab or within protected status, the lower rate stays and the extra units move to the next bill.
+    text: If the reading was taken late and the billing period ran too long, the units are scaled back to a normal month. When that keeps them within a lower slab, the lower rate stays and the extra units move to the next bill. Protected status is kept in the same way.
     quote: beyond the defined billing period then pro-rata billing be carried out as per following
     document: csm
     page: 45

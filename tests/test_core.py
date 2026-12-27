@@ -445,6 +445,138 @@ def test_every_reply_is_reviewed_before_it_is_shown(monkeypatch, answers, expect
     assert "QUESTION:\nWhy?" in seen[-1] and "REPLY:\n" in seen[-1] and "37.44" in seen[-1]
 
 
+RULE = {"topic": "Paying in instalments", "also": ["qist"], "text": "A company may allow instalments. The markup is 14 percent.",
+        "page": 50, "document": {"title": "Service Manual", "url": "https://example.org/a(1).pdf"}}
+SHOWN = "Service Manual, [page 50](<https://example.org/a(1).pdf#page=50>)"
+
+
+@pytest.mark.parametrize("answers,expected", [
+    (["You can ask the company [R1]."], f"You can ask the company.\n\nSource: {SHOWN}"),
+    (["Yes [R1]. The markup is 14 percent [R1]."], f"Yes. The markup is 14 percent.\n\nSource: {SHOWN}"),
+    (["You used 339 units."], "You used 339 units."),                                 # nothing cited, nothing shown
+    (["Yes [R4].", "Yes [R1]."], f"Yes.\n\nSource: {SHOWN}"),                         # a rule that was not found
+    (["Yes [R1, R4].", "Yes [R9]."], explain.FALLBACK),
+    (["It takes 3 days [R1].", "It takes 4 days [R1]."], explain.FALLBACK),
+    (["Use fewer units [saving_note]."], "Use fewer units."),                         # an internal name
+])
+def test_only_rules_that_were_found_can_be_cited(monkeypatch, answers, expected):
+    left, seen = ["BILL", *answers], []
+    monkeypatch.setattr(explain, "find_clauses", lambda *_: [RULE])
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(str(messages)) or left.pop(0))
+    bill = june_bill().model_copy(update={"previous_reading": None, "present_reading": None, "fca_units": None})
+    result = {"slab_note": "All 339 units"}
+    assert explain.explain("Can I pay in parts?", bill, result) == expected
+    assert left == [] and "[R1] Paying in instalments (customers may say: qist): A company may allow" in seen[1]
+
+
+@pytest.mark.parametrize("reply,wrong", [
+    ("The customer\u2019s name is not on the Active Taxpayers' List, so the tax applies.", True),
+    ("You are on the Active Taxpayers' List.", True),
+    ("Aap ka naam Active Taxpayers List mein nahi hai.", True),
+    ("It is not charged if your name is on the Active Taxpayers' List.", False),
+    ("Agar aap ka naam Active Taxpayers List mein hai to yeh tax nahi lagta.", False),
+    ("A person can check whether you are on the Active Taxpayers' List.", False),
+])
+def test_a_bill_does_not_show_who_is_on_the_taxpayers_list(reply, wrong):
+    assert explain.claims_taxpayer_status(reply) is wrong
+
+
+def test_flags_nobody_set_are_not_shown_as_facts(monkeypatch):
+    left, seen = ["BILL", "You used 339 units."], []
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(str(messages)) or left.pop(0))
+    explain.explain("Why?", june_bill(), {})
+    assert "pro_rata" not in seen[1] and "solar_net" not in seen[1]
+
+
+@pytest.mark.parametrize("reply,wrong", [
+    ("Iska koi zikr CONTEXT mein nahi hai.", True), ("See slab_note.", True), ("The RULES do not say.", True),
+    ("The rules do not say, so a person needs to check.", False),
+])
+def test_internal_words_do_not_reach_the_customer(reply, wrong):
+    assert bool(explain.problems(reply, "", "Why?")) is wrong
+
+
+@pytest.mark.parametrize("reply,wrong", [
+    ("The fixed charge is Rs 675 per kW. It does not depend on the number of units used or any slab.", True),
+    ("The fixed charge applies regardless of usage.", True),
+    ("Fixed charge sanctioned load par depend karta hai, na ke usage par.", True),
+    ("Fixed charge Rs 2025 laga, chahe usage kam ho ya zyada.", True),
+    ("Fixed charge sanctioned load aur slab par depend karta hai.", False),
+    ("The fixed charge depends on the slab reached. Up to 500 units it is Rs 500 per kW.", False),
+    ("The fuel adjustment is not based on this month's units.", False),
+])
+def test_the_fixed_charge_is_never_called_the_same_for_all_usage(reply, wrong):
+    assert explain.misstates_fixed_charge(reply) is wrong
+
+
+@pytest.mark.parametrize("reply,wrong", [
+    ("This is allowed under the pro-rata rule.", True),
+    ("The late reading moved you to a higher slab, which is allowed under the pro-rata rule.", True),
+    ("Moving to a higher slab due to late reading is not what the rule allows.", True),
+    ("The reading was late, so the units were scaled back to a normal month.", True),
+    ("If the reading was late, the units are scaled back to a normal month. A person can check.", False),
+    ("A person can check whether this is allowed.", False),
+    ("The company may allow instalments.", False),
+])
+def test_replies_do_not_judge_what_the_company_did(reply, wrong):
+    assert explain.judges_the_company(reply) is wrong
+    assert bool(explain.problems(reply, "", "Is that allowed?")) is wrong
+
+
+def test_rule_numbers_do_not_make_other_figures_look_supported():
+    assert explain.problems("It takes 7 days [R1].", "[R7] A rule.", "Why?", rules=7)
+    assert not explain.problems("It is a rule [R7].", "[R7] A rule.", "Why?", rules=7)
+
+
+def test_pages_of_one_document_are_listed_together():
+    other = {"document": {"title": "Act", "url": "https://example.org/act"}}
+    line = explain.sources([RULE, {**RULE, "page": 41}, RULE, other])
+    assert line.count("Service Manual") == 1 and line.index("page 41") < line.index("page 50")
+    assert line.endswith(" · [Act](<https://example.org/act>)")
+
+
+@pytest.mark.parametrize("waiting,shown", [([RULE], True), ([], False)])
+def test_older_rules_stay_until_every_clause_is_checked(monkeypatch, waiting, shown):
+    left, seen = ["BILL", "GST is a tax."], []
+    monkeypatch.setattr(explain, "find_clauses", lambda *_: [RULE])
+    monkeypatch.setattr(explain, "load_clauses", lambda include_unchecked=False: [RULE] + waiting * include_unchecked)
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(str(messages)) or left.pop(0))
+    explain.explain("What is GST?", june_bill(), {})
+    assert "[R1] Paying in instalments" in seen[1]
+    assert ("GST: a federal sales tax" in seen[1]) is shown
+
+
+def test_sources_are_not_passed_on_as_chat(monkeypatch):
+    seen = []
+    monkeypatch.setattr(explain, "chat", lambda messages, max_tokens: seen.append(messages[-1]["content"]) or "Why?")
+    explain.standalone("why?", [("Can I pay in parts?", f"Yes.\n\nSource: {SHOWN}")])
+    assert "Helpdesk: Yes." in seen[0] and "example.org" not in seen[0]
+
+
+def test_the_search_falls_back_to_shared_words(monkeypatch):
+    methods = []
+
+    def search(question, month, company, clauses, method):
+        methods.append(method)
+        if method == "reranked":
+            raise RuntimeError("busy")
+        return [(RULE, 1.0)]
+
+    monkeypatch.setattr(explain, "load_clauses", lambda include_unchecked=False: [RULE])
+    monkeypatch.setattr(explain, "search", search)
+    assert explain.find_clauses("Can I pay in parts?", june_bill()) == [RULE]
+    assert methods == ["reranked", "keywords"]
+
+
+def test_rules_that_models_misuse_are_shown_only_when_asked():
+    slab = {"topic": "Slab pricing", "text": "Unprotected homes pay one rate. Only protected homes keep a cheaper block."}
+    clauses = [slab, {"topic": "Protected customers", "text": "Up to 200 units."}, {"topic": "Fixed charge", "text": "Per kW."}, RULE]
+    kept = explain.allowed_clauses(clauses, "Why is my bill high?")
+    assert [c["topic"] for c in kept] == ["Slab pricing", "Paying in instalments"]
+    assert kept[0]["text"] == "Unprotected homes pay one rate."
+    assert explain.allowed_clauses(clauses, "What is the fixed charge for protected homes?") == clauses
+
+
 @pytest.mark.parametrize("replies,expected", [
     (["You used 339 units."], "You used 339 units."),
     (["Pay Rs 77777.", "You used 339 units."], "You used 339 units."),
@@ -610,7 +742,8 @@ def test_protected_rates_can_be_discussed_when_asked(monkeypatch):
     ("Is my meter reading correct?", "English"), ("What is GST?", "English"),
     ("Mera bill itna zyada kyun aya hai?", "Roman Urdu"), ("Pak ka president kon ha?", "Roman Urdu"),
     ("Last date kya hai?", "Roman Urdu"), ("meray marks achay kyun nhi arhay?", "Roman Urdu"),
-    ("AC chalane se bill barhta hai?", "Roman Urdu"),
+    ("AC chalane se bill barhta hai?", "Roman Urdu"), ("Qist par extra paisay lagenge?", "Roman Urdu"),
+    ("Bill kab tak jama karwa sakta hun?", "Roman Urdu"), ("What is the par value of a unit on my bill?", "English"),
 ])
 def test_question_language_is_found_in_code(question, language):
     assert explain.language_of(question) == language

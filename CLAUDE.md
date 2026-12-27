@@ -7,6 +7,8 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
     pip install -r requirements.txt
     python -m pytest -q
     python evals/run_eval.py
+    python evals/run_search.py --misses     # scores the clause search
+    python evals/run_replies.py --show      # real replies with their sources
     streamlit run app.py
 
 ## Rules
@@ -38,6 +40,12 @@ draft an answer. Target: a working demo in two days, built from 26 December 2026
   Recheck real bills after any change to the prompt, model or provider.
 - Not handled: K-Electric, solar, arrears, non-residential, lifeline, PDF input. Pro-rata
   bills are referred, but only if the bill is marked pro-rata or the agent sets `pro_rata`.
+
+- Replies cite clauses from `rules/clauses.yaml`, found by `search.py` (keywords, BGE-M3 vectors, then a reranker).
+  Only clauses with `checked: true` are used, and only a person sets that. Until all are checked, `tariffs/rules.md` is used too.
+  The model marks rules as [R1]; code checks each mark and writes the source line. After editing a clause run
+  `evals/run_search.py`, which also updates `rules/vectors.npz`, and commit both.
+- `evals/questions.yaml` holds back 30 questions. Run `run_search.py --final` once, after the clauses are checked.
 
 ## Next
 1. Find the surcharge SRO, the protected surcharge rate and the duty percentages, so more bills reconcile.

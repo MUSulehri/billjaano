@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from huggingface_hub import InferenceClient, get_session
-from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.errors import HfHubHTTPError, InferenceTimeoutError
 from huggingface_hub.utils import hf_raise_for_status
 
 ENV_FILE = Path(__file__).parent / ".env"
@@ -20,6 +20,8 @@ def _patiently(call):
     for wait in (*WAITS, None):
         try:
             return call()
+        except InferenceTimeoutError as error:
+            raise RuntimeError(BUSY) from error   # it has already waited long enough
         except HfHubHTTPError as error:
             if getattr(error.response, "status_code", None) not in (429, 503):
                 raise
