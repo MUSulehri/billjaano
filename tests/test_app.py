@@ -4,6 +4,7 @@ from streamlit.testing.v1 import AppTest
 
 import assistant
 from bill import build
+from run import LEVEL2, read_rows
 from tests.samples import SAMPLE, SUMMARY, changed
 from tests.test_run import png, template_files
 
@@ -54,7 +55,9 @@ def test_a_failed_bill_shows_the_reason():
     assert not app.exception and "too small" in words(app) and "Not read" in words(app)
 
 
-def generate(app, *templates):
+def generate(app, *templates, own=True):
+    if own:
+        app.toggle[0].set_value(True).run()
     for box, data in zip([b for b in app.file_uploader if b.label.startswith("Empty")], templates):
         box.upload(box.label.split()[-1], data, "text/csv")
     next(b for b in app.button if b.label == "Generate").click()
@@ -74,6 +77,21 @@ def test_generate_offers_both_finished_files():
     assert b"bill_1" in app.session_state["finished"][1]["level1.csv"]
 
 
+def test_generate_needs_no_templates():
+    app = generate(open_app(build(SUMMARY), build(SAMPLE)), own=False)
+    files = app.session_state["finished"][1]
+    assert not app.exception and not app.error and len(app.get("download_button")) == 2
+    ours = [{**row, "answer": ""} for row in read_rows(files["level2.csv"], "level2.csv", LEVEL2)]
+    assert ours == read_rows(template_files("bill_0", "bill_1")[1], "level2.csv", LEVEL2)
+
+
+def test_generate_says_which_bills_are_left_out_or_repeated():
+    app = open_app(build(SAMPLE), build(SUMMARY), None, error="Too small")
+    app.session_state["cases"]["1"]["file"] = "bill_0.jpg"
+    app.run()
+    assert [w.value.split(": ")[-1] for w in app.warning] == ["bill_0", "bill_2"]
+
+
 def test_generate_names_a_bill_that_was_not_uploaded():
     app = generate(open_app(build(SAMPLE)), *template_files("bill_0", "bill_9"))
     assert "bill_9" in app.error[0].value and not app.get("download_button")
@@ -81,7 +99,7 @@ def test_generate_names_a_bill_that_was_not_uploaded():
 
 def test_generate_asks_for_both_templates():
     app = generate(open_app(build(SAMPLE)))
-    assert [e.value for e in app.error] == ["Please upload both templates first."]
+    assert [e.value for e in app.error] == ['Please add both templates, or turn off "Use my own templates".']
 
 
 def test_the_access_code_guards_the_whole_screen(monkeypatch):

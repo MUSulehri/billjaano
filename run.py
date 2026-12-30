@@ -15,6 +15,7 @@ from typing import Callable, Optional
 
 from dotenv import load_dotenv
 
+from answers import INTENTS
 from assistant import answer
 from bill import Bill
 from checks import run_checks, status
@@ -62,6 +63,13 @@ def to_csv(columns: list[str], rows: list[dict]) -> bytes:
     writer.writeheader()
     writer.writerows(rows)
     return text.getvalue().encode("utf-8")
+
+
+def blank_templates(bill_ids: list[str]) -> tuple[list[dict], list[dict]]:
+    """The rows of both templates for these bills, with the 12 common questions for each."""
+    level2 = [{"bill_id": bill_id, "question_id": f"Q{number}", "question": question, "answer": ""}
+              for bill_id in bill_ids for number, (question, _) in enumerate(INTENTS.values(), 1)]
+    return [{"bill_id": bill_id, "json": ""} for bill_id in bill_ids], level2
 
 
 def fill_templates(level1: list[dict], level2: list[dict], bills: dict[str, Bill]) -> dict[str, bytes]:

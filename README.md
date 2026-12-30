@@ -30,8 +30,8 @@ access code, add an `APP_PASSWORD` secret.
 
 `--templates` is the folder with the empty `level1.csv` and `level2.csv`. Reading the ten test bills takes one to two
 minutes. Finished readings are saved in `.readings`, so a second run takes seconds. Add `--fresh` to read every bill again. In the
-app, upload the bills, then open "Generate level1.csv and level2.csv from the uploaded bills", add both templates and
-download the finished files.
+app, upload the bills, then open "Generate level1.csv and level2.csv from the uploaded bills" and
+download the finished files. It needs no templates, but you can add your own to choose the bills, order or questions.
 
 ## Run the tests
 They use no API key and make no model calls.

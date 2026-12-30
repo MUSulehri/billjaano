@@ -18,7 +18,7 @@ from checks import MATCH, MISMATCH, READY, REVIEW, run_checks, status
 from llm import ModelError
 from reader import UnreadableBill, open_image, read_bill
 from rules import background, link
-from run import LEVEL1, LEVEL2, WORKERS, fill_templates, read_rows
+from run import LEVEL1, LEVEL2, WORKERS, blank_templates, fill_templates, read_rows
 
 ALL = "All"
 FAILED = "Not read"
@@ -247,23 +247,39 @@ def show_generate() -> None:
     if not bills:
         return
     with st.expander("Generate level1.csv and level2.csv from the uploaded bills"):
-        st.caption("Each bill_id in the templates must match the file name of an uploaded bill. "
-                   "If two bills have the same file name, the newest is used.")
-        left, right = st.columns(2)
-        first = left.file_uploader("Empty level1.csv", type="csv")
-        second = right.file_uploader("Empty level2.csv", type="csv")
+        st.caption(f"Makes both files for the {len(bills)} bill{'s' if len(bills) > 1 else ''} read so far, "
+                   "with the 12 common questions answered for each.")
+        names = [Path(case["file"]).stem for case in state.cases.values() if case["bill"]]
+        repeated = sorted({text for text in names if names.count(text) > 1})
+        unread = sorted({Path(case["file"]).stem for case in state.cases.values()} - set(bills))
+        if repeated:
+            st.warning(f"More than one bill has this file name, so only the newest is used: {', '.join(repeated)}")
+        if unread:
+            st.warning(f"Not included, because they could not be read: {', '.join(unread)}")
+        first = second = None
+        own = st.toggle("Use my own templates (optional)")
+        if own:
+            st.caption("Use this to choose the bills, their order or the questions. Each bill_id must be the file name of "
+                       "an uploaded bill without its ending, such as KESC_0002 for KESC_0002.png.")
+            left, right = st.columns(2)
+            first = left.file_uploader("Empty level1.csv", type="csv")
+            second = right.file_uploader("Empty level2.csv", type="csv")
         # Finished files are offered only while the templates and bills they came from are unchanged
-        source = (first and first.getvalue(), second and second.getvalue(),
+        source = (own, first and first.getvalue(), second and second.getvalue(),
                   [case_id for case_id, case in state.cases.items() if case["bill"]])
         if st.button("Generate"):
             state.pop("finished", None)
-            if not first or not second:
-                st.error("Please upload both templates first.")
+            if own and not (first and second):
+                st.error("Please add both templates, or turn off \"Use my own templates\".")
                 return
             try:
                 with st.spinner("Filling in both files"):
-                    files = fill_templates(read_rows(source[0], "level1.csv", LEVEL1),
-                                           read_rows(source[1], "level2.csv", LEVEL2), bills)
+                    if own:
+                        rows = (read_rows(first.getvalue(), "level1.csv", LEVEL1),
+                                read_rows(second.getvalue(), "level2.csv", LEVEL2))
+                    else:
+                        rows = blank_templates(sorted(bills))
+                    files = fill_templates(*rows, bills)
                 state.finished = (source, files)
             except (ValueError, RuntimeError, ModelError) as error:
                 st.error(str(error))
