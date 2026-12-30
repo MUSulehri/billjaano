@@ -15,4 +15,4 @@ evals/cases/
 output/
 # The challenge package, kept on one computer
 submission/
-submission.zip
+submission*.zip

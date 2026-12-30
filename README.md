@@ -54,9 +54,15 @@ Pushing to `main` updates the live app, which runs `app.py` on Python 3.12. Its 
 and `HF_PROVIDER`. The live app is open: anyone with the link can use the Hugging Face credit. To ask visitors for an
 access code, add an `APP_PASSWORD` secret.
 
-## AI models used in the app
-All models are called through **Hugging Face Inference Providers**, only from `llm.py`. Nothing runs on your computer, and
-no OCR library or invoice extraction service is used.
+## AI usage
+- **Models in the solution:** `Qwen/Qwen3-VL-235B-A22B-Instruct`, `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
+- **API and services:** Hugging Face Inference Providers, with Parasail for Qwen and HF Inference for the other two.
+- **OCR libraries:** none.
+- **Invoice or receipt extraction services:** none.
+- **AI coding tools:** Claude Code (Claude Opus 5.6).
+
+### Models used in the app
+All models are called through **Hugging Face Inference Providers**, only from `llm.py`. No model runs on your computer.
 
 | Model | Called through | Used for |
 |---|---|---|
@@ -88,7 +94,7 @@ read and the questions are the 12 common ones.
 - An answer or draft with a number that is not in its facts is rejected, tried once more, then replaced by a safe message.
 - It never decides whether a bill is correct. The checks are in `checks.py`.
 
-## RAG: the background rules chat
+### RAG: the background rules chat
 Bills do not explain the rules behind them, such as what a fuel adjustment is or how to complain about a wrong bill. The
 "Background rules" tab answers these questions for staff with RAG (retrieval-augmented generation): it first finds the
 official rules that fit the question, then the model explains only those rules. No model was trained or fine-tuned.
@@ -127,7 +133,7 @@ set is small: search by meaning alone did about as well. It scores the search, n
 **Kept apart from the bill answers:** the RAG receives only the question, company and bill month. Answers, draft replies and
 the CSV files never use it, and a test checks that. K-Electric is not covered, because none of its rules were collected.
 
-## AI coding assistant
+### AI coding assistant
 **Claude Code** (Anthropic), with the Claude Opus 5.6 model, was used as the coding assistant to write and test the code and
 documentation. It is a development tool only: the app does not call Claude and needs no Anthropic key.
 
