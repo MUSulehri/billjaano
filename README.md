@@ -1,6 +1,6 @@
 # Bill Helpdesk
 
-**Live demo:** https://billjaano.streamlit.app/ (access code on request)
+**Live demo:** https://billjaano.streamlit.app/
 
 A helpdesk assistant for K-Electric, LESCO and IESCO electricity bills. It reads bill images, checks that the printed
 figures agree, answers customers' questions and drafts replies for staff to edit.
@@ -20,16 +20,18 @@ Then put a Hugging Face token in `.env`. It needs permission to call Inference P
     streamlit run app.py
 
 ## Deploy (Streamlit Community Cloud)
-Pushing to `main` updates the live app, which runs `app.py` on Python 3.12. Its secrets are `HF_TOKEN`, `HF_MODEL`,
-`HF_PROVIDER` and `APP_PASSWORD`. Without `APP_PASSWORD`, anyone with the link can use the Hugging Face credit.
+Pushing to `main` updates the live app, which runs `app.py` on Python 3.12. Its secrets are `HF_TOKEN`, `HF_MODEL`
+and `HF_PROVIDER`. The live app is open: anyone with the link can use the Hugging Face credit. To ask visitors for an
+access code, add an `APP_PASSWORD` secret.
 
 ## Generate both CSV files
 
     python run.py --bills "path/to/test/bills" --templates "path/to/test/csv" --output output
 
 `--templates` is the folder with the empty `level1.csv` and `level2.csv`. Reading the ten test bills takes one to two
-minutes. Finished readings are saved in `.readings`, so a second run takes seconds. Add `--fresh` to read every bill again. The
-app has the same function under "Generate level1.csv and level2.csv from a folder".
+minutes. Finished readings are saved in `.readings`, so a second run takes seconds. Add `--fresh` to read every bill again. In the
+app, upload the bills, then open "Generate level1.csv and level2.csv from the uploaded bills", add both templates and
+download the finished files.
 
 ## Run the tests
 They use no API key and make no model calls.

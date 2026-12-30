@@ -5,6 +5,7 @@
 import argparse
 import csv
 import hashlib
+import io
 import json
 import os
 import sys
@@ -21,6 +22,8 @@ from llm import ENV_FILE, ModelError
 from reader import UnreadableBill, read_bill
 
 IMAGES = (".png", ".jpg", ".jpeg")
+LEVEL1 = ["bill_id", "json"]
+LEVEL2 = ["bill_id", "question_id", "question", "answer"]
 WORKERS = 8     # bills read at the same time; more makes the model service refuse requests
 
 
@@ -43,26 +46,43 @@ def saved_read(data: bytes, bill_id: str) -> Bill:
     return bill
 
 
-def read_rows(path: Path, columns: list[str]) -> list[dict]:
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
+def read_rows(data: bytes, file: str, columns: list[str]) -> list[dict]:
+    try:
+        reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""), restval="")
         if reader.fieldnames != columns:
-            raise ValueError(f"{path.name} should have the columns {', '.join(columns)}")
+            raise ValueError(f"{file} should have the columns {', '.join(columns)}")
         return list(reader)
+    except (UnicodeDecodeError, csv.Error):
+        raise ValueError(f"{file} is not a CSV file saved as UTF-8") from None
 
 
-def write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, columns)
-        writer.writeheader()
-        writer.writerows(rows)
+def to_csv(columns: list[str], rows: list[dict]) -> bytes:
+    text = io.StringIO(newline="")
+    writer = csv.DictWriter(text, columns)
+    writer.writeheader()
+    writer.writerows(rows)
+    return text.getvalue().encode("utf-8")
+
+
+def fill_templates(level1: list[dict], level2: list[dict], bills: dict[str, Bill]) -> dict[str, bytes]:
+    """Both finished files, by name. Raises an error unless every bill is there and every cell gets a value."""
+    missing = [bill_id for bill_id in dict.fromkeys(row["bill_id"] for row in level1 + level2) if bill_id not in bills]
+    if missing:
+        raise ValueError(f"These bills in the templates have not been read: {', '.join(missing)}")
+    first = [{**row, "json": json.dumps(bills[row["bill_id"]].level1(), ensure_ascii=False)} for row in level1]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        answers = list(pool.map(lambda row: answer(bills[row["bill_id"]], row["question"]), level2))
+    if any(not text.strip() for text in answers):
+        raise RuntimeError("An answer is empty. No files were written.")
+    second = [{**row, "answer": text} for row, text in zip(level2, answers)]
+    return {"level1.csv": to_csv(LEVEL1, first), "level2.csv": to_csv(LEVEL2, second)}
 
 
 def generate(bills: Path, templates: Path, output: Path, log: Callable[[str], None] = print,
              read: Callable[..., Bill] = saved_read) -> dict[str, Bill]:
     """Fill both templates. Nothing is written unless every bill was read and every cell has a value."""
-    level1 = read_rows(templates / "level1.csv", ["bill_id", "json"])
-    level2 = read_rows(templates / "level2.csv", ["bill_id", "question_id", "question", "answer"])
+    level1 = read_rows((templates / "level1.csv").read_bytes(), "level1.csv", LEVEL1)
+    level2 = read_rows((templates / "level2.csv").read_bytes(), "level2.csv", LEVEL2)
     images = {path.stem: path for path in sorted(bills.iterdir()) if path.suffix.lower() in IMAGES}
     missing = [row["bill_id"] for row in level1 if row["bill_id"] not in images]
     if missing:
@@ -87,16 +107,10 @@ def generate(bills: Path, templates: Path, output: Path, log: Callable[[str], No
     if failed:
         raise RuntimeError(f"Could not read {', '.join(failed)}. No files were written. Please run it again.")
 
-    for row in level1:
-        row["json"] = json.dumps(read_bills[row["bill_id"]].level1(), ensure_ascii=False)
-    with ThreadPoolExecutor(WORKERS) as pool:
-        for row, text in zip(level2, pool.map(lambda r: answer(read_bills[r["bill_id"]], r["question"]), level2)):
-            row["answer"] = text
-    if any(not row["answer"].strip() for row in level2):
-        raise RuntimeError("An answer is empty. No files were written.")
+    files = fill_templates(level1, level2, read_bills)
     output.mkdir(parents=True, exist_ok=True)
-    write_rows(output / "level1.csv", ["bill_id", "json"], level1)
-    write_rows(output / "level2.csv", ["bill_id", "question_id", "question", "answer"], level2)
+    for file, data in files.items():
+        (output / file).write_bytes(data)
     log(f"Wrote {len(level1)} rows to level1.csv and {len(level2)} rows to level2.csv in {output}")
     return read_bills
 

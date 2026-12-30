@@ -20,4 +20,5 @@ It replaced BillJaano, an earlier app that recalculated bills from tariffs; that
 - Only a person sets `checked: true` on a clause in `rules/clauses.yaml`. An edited clause also needs a new vector in
   `rules/vectors.npz`; the script that made them is `evals/run_search.py` at `1bc49db`.
 - The provider is fixed (`HF_PROVIDER`, default parasail). Recheck real bills after changing the prompt, model or provider.
-- Pushing to `main` updates the live app. Keep `APP_PASSWORD` in its secrets, or anyone can use the Hugging Face credit.
+- Pushing to `main` updates the live app. It is open on purpose, so anyone can use the Hugging Face credit;
+  setting `APP_PASSWORD` in its secrets turns the access code back on.

@@ -5,7 +5,7 @@ from streamlit.testing.v1 import AppTest
 import assistant
 from bill import build
 from tests.samples import SAMPLE, SUMMARY, changed
-from tests.test_run import png
+from tests.test_run import png, template_files
 
 APP = str(Path(__file__).parent.parent / "app.py")
 
@@ -54,23 +54,34 @@ def test_a_failed_bill_shows_the_reason():
     assert not app.exception and "too small" in words(app) and "Not read" in words(app)
 
 
-def fill(app, label, value):
-    next(box for box in app.text_input if box.label == label).input(value)
+def generate(app, *templates):
+    for box, data in zip([b for b in app.file_uploader if b.label.startswith("Empty")], templates):
+        box.upload(box.label.split()[-1], data, "text/csv")
+    next(b for b in app.button if b.label == "Generate").click()
+    return app.run()
 
 
-def test_generate_says_which_folder_is_wrong(tmp_path):
-    app = open_app()
-    fill(app, "Folder of bill images", f'"{tmp_path}"')      # quoted, as Windows copies it
-    fill(app, "Folder with the CSV templates", str(tmp_path / "nowhere"))
-    next(b for b in app.button if b.label == "Generate").click().run()
-    assert [e.value for e in app.error] == [f"Folder with the CSV templates: {tmp_path / 'nowhere'} does not exist."]
+def test_generate_is_hidden_until_a_bill_is_read():
+    for app in (open_app(), open_app(None, error="Too small")):
+        assert not any(b.label == "Generate" for b in app.button)
+    assert any(b.label == "Generate" for b in open_app(build(SAMPLE)).button)
 
 
-def test_generate_asks_for_empty_folders():
-    app = open_app()
-    next(b for b in app.button if b.label == "Generate").click().run()
-    assert [e.value for e in app.error] == ["Folder of bill images: please enter a folder.",
-                                            "Folder with the CSV templates: please enter a folder."]
+def test_generate_offers_both_finished_files():
+    app = generate(open_app(build(SAMPLE), build(SUMMARY)), *template_files("bill_1", "bill_0"))
+    assert not app.exception and not app.error
+    assert [b.label for b in app.get("download_button")] == ["Download level1.csv", "Download level2.csv"]
+    assert b"bill_1" in app.session_state["finished"][1]["level1.csv"]
+
+
+def test_generate_names_a_bill_that_was_not_uploaded():
+    app = generate(open_app(build(SAMPLE)), *template_files("bill_0", "bill_9"))
+    assert "bill_9" in app.error[0].value and not app.get("download_button")
+
+
+def test_generate_asks_for_both_templates():
+    app = generate(open_app(build(SAMPLE)))
+    assert [e.value for e in app.error] == ["Please upload both templates first."]
 
 
 def test_the_access_code_guards_the_whole_screen(monkeypatch):

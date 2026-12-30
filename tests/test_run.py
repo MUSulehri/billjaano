@@ -19,6 +19,12 @@ def png(width=800):
     return buffer.getvalue()
 
 
+def template_files(*ids):
+    questions = [{"bill_id": i, "question_id": f"Q{n}", "question": text, "answer": ""}
+                 for i in ids for n, (text, _) in enumerate(INTENTS.values(), 1)]
+    return run.to_csv(run.LEVEL1, [{"bill_id": i, "json": ""} for i in ids]), run.to_csv(run.LEVEL2, questions)
+
+
 @pytest.fixture
 def folders(tmp_path):
     bills, templates = tmp_path / "bills", tmp_path / "csv"
@@ -26,11 +32,8 @@ def folders(tmp_path):
     ids = ["B_2", "A_1"]
     for bill_id in ids:
         (bills / f"{bill_id}.png").write_bytes(png())
-    (templates / "level1.csv").write_text("bill_id,json\n" + "".join(f"{i},\n" for i in ids), encoding="utf-8")
-    with (templates / "level2.csv").open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow(["bill_id", "question_id", "question", "answer"])
-        writer.writerows([i, f"Q{n}", text, ""] for i in ids for n, (text, _) in enumerate(INTENTS.values(), 1))
+    for file, data in zip(("level1.csv", "level2.csv"), template_files(*ids)):
+        (templates / file).write_bytes(data)
     return bills, templates, tmp_path / "out"
 
 
@@ -61,6 +64,12 @@ def test_a_missing_image_is_named(folders):
     (folders[0] / "A_1.png").unlink()
     with pytest.raises(FileNotFoundError, match="A_1"):
         run.generate(*folders, log=lambda text: None, read=lambda *a: build(SAMPLE))
+
+
+@pytest.mark.parametrize("data", [b"id,json\n", b"\xff\xfe\x00", b""])
+def test_a_wrong_template_is_refused(data):
+    with pytest.raises(ValueError, match="level1.csv"):
+        run.read_rows(data, "level1.csv", run.LEVEL1)
 
 
 def test_unusable_images_are_refused():

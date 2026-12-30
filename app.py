@@ -18,7 +18,7 @@ from checks import MATCH, MISMATCH, READY, REVIEW, run_checks, status
 from llm import ModelError
 from reader import UnreadableBill, open_image, read_bill
 from rules import background, link
-from run import WORKERS, generate
+from run import LEVEL1, LEVEL2, WORKERS, fill_templates, read_rows
 
 ALL = "All"
 FAILED = "Not read"
@@ -243,30 +243,34 @@ def show_case(case_id: str) -> None:
 
 
 def show_generate() -> None:
-    with st.expander("Generate level1.csv and level2.csv from a folder"):
-        st.caption("These are folders on the computer that runs this app. Existing CSV files in the output are replaced.")
-        bills = st.text_input("Folder of bill images")
-        templates = st.text_input("Folder with the CSV templates")
-        output = st.text_input("Output folder", str(Path(__file__).resolve().parent / "output"))
+    bills = {Path(case["file"]).stem: case["bill"] for case in state.cases.values() if case["bill"]}
+    if not bills:
+        return
+    with st.expander("Generate level1.csv and level2.csv from the uploaded bills"):
+        st.caption("Each bill_id in the templates must match the file name of an uploaded bill. "
+                   "If two bills have the same file name, the newest is used.")
+        left, right = st.columns(2)
+        first = left.file_uploader("Empty level1.csv", type="csv")
+        second = right.file_uploader("Empty level2.csv", type="csv")
+        # Finished files are offered only while the templates and bills they came from are unchanged
+        source = (first and first.getvalue(), second and second.getvalue(),
+                  [case_id for case_id, case in state.cases.items() if case["bill"]])
         if st.button("Generate"):
-            # "Copy as path" in Windows puts quotes around the folder
-            bills, templates, output = (text.strip().strip('"').strip() for text in (bills, templates, output))
-            problems = [f"{label}: " + (f"{folder} does not exist." if folder else "please enter a folder.")
-                        for label, folder in (("Folder of bill images", bills), ("Folder with the CSV templates", templates))
-                        if not folder or not Path(folder).is_dir()]
-            if not output:
-                problems.append("Output folder: please enter a folder.")
-            if problems:
-                for problem in problems:
-                    st.error(problem)
+            state.pop("finished", None)
+            if not first or not second:
+                st.error("Please upload both templates first.")
                 return
-            with st.status("Reading the bills", expanded=True) as progress:
-                try:
-                    generate(Path(bills), Path(templates), Path(output), log=st.write)
-                    progress.update(label="Both files are ready", state="complete")
-                except (OSError, ValueError, RuntimeError) as error:
-                    progress.update(label="The files were not generated", state="error")
-                    st.error(str(error))
+            try:
+                with st.spinner("Filling in both files"):
+                    files = fill_templates(read_rows(source[0], "level1.csv", LEVEL1),
+                                           read_rows(source[1], "level2.csv", LEVEL2), bills)
+                state.finished = (source, files)
+            except (ValueError, RuntimeError, ModelError) as error:
+                st.error(str(error))
+        if state.get("finished") and state.finished[0] == source:
+            st.success("Both files are ready.")
+            for column, (file, data) in zip(st.columns(2), state.finished[1].items()):
+                column.download_button(f"Download {file}", data, file, "text/csv")
 
 
 def check_access() -> None:
