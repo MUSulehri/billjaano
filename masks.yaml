@@ -1,0 +1,25 @@
+# Personal details that the supplied redaction missed (meter reader's name and number, parts of an address or number).
+# They are covered before an image is shown or sent to the model.
+# Keyed by file name without its extension. Each region is left, top, right, bottom, as fractions of the image.
+IESCO_0004:
+  - [0.690, 0.450, 0.956, 0.597]
+KESC_0005:
+  - [0.384, 0.119, 0.441, 0.131]
+LESCO_0001:
+  - [0.694, 0.306, 0.932, 0.434]
+LESCO_0002:
+  - [0.694, 0.306, 0.932, 0.434]
+LESCO_0005:
+  - [0.700, 0.699, 0.985, 0.965]
+  - [0.125, 0.491, 0.210, 0.512]
+  - [0.072, 0.294, 0.448, 0.343]
+LESCO_0006:
+  - [0.726, 0.696, 1.0, 0.732]
+  - [0.745, 0.732, 1.0, 0.970]
+  - [0.128, 0.503, 0.200, 0.522]
+LESCO_0008:
+  - [0.599, 0.625, 0.950, 0.797]
+  - [0.055, 0.224, 0.284, 0.249]
+  - [0.062, 0.108, 0.150, 0.126]
+  - [0.060, 0.150, 0.213, 0.167]
+  - [0.855, 0.820, 0.925, 0.835]

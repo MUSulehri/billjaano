@@ -1,52 +1,279 @@
+"""Helpdesk screen: upload bills, review each case, ask questions and draft a reply.
+
+It uses the same read_bill() and answer() as run.py, so the screen and the CSV files always agree.
+"""
+import hashlib
 import hmac
-import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import streamlit as st
 
-from calculator import TariffNotConfigured, calculate, check_history, fill_protected, month_name, tariff_for
-from escalate import compare, gap_reasons, input_reasons, result_reasons
-from explain import explain
-from extract import TOO_SMALL, extract_bill, is_small
-from schema import Bill
+from answers import INTENTS, day, money, name, num
+from assistant import answer, draft_reply
+from bill import Bill
+from checks import MATCH, MISMATCH, READY, REVIEW, run_checks, status
+from llm import ModelError
+from reader import UnreadableBill, open_image, read_bill
+from rules import background, link
+from run import WORKERS, generate
 
-TARIFFS = Path(__file__).parent / "tariffs"
-BLANK = Bill().model_dump_json(indent=2)
-EXAMPLES = ("Why is this bill so high?", "Mera bill itna zyada kyun aya hai?", "How can I pay less next month?")
-# The customer's messages sit on the right in a bubble, and replies are plain text.
-STYLE = """<style>
-[data-testid="stChatMessage"] {background: transparent; padding: 0.25rem 0;}
-[data-testid="stChatMessage"] > [data-testid^="stChatMessageAvatar"] {display: none;}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-  background: #F0EEE6; border-radius: 1.1rem; padding: 0.7rem 1rem;
-  width: fit-content; max-width: 80%; margin-left: auto;}
-</style>"""
-# "New bill" also opens the chat box's file picker. Browsers allow that only during the click itself, so it is done
-# in the page. The script may be loaded again, but must listen only once.
-PICKER = """<script>
-if (!window.billPicker) {
-  window.billPicker = true;
-  document.addEventListener("click", (event) => {
-    if (event.target.closest(".st-key-new_bill button")) {
-      document.querySelector('[data-testid="stChatInput"] input[type="file"]')?.click();
-    }
-  });
-}
-</script>"""
+ALL = "All"
+FAILED = "Not read"
+ICONS = {MATCH: ":green[:material/check_circle:]", MISMATCH: ":red[:material/error:]"}
+TYPES = {"fpa": "Fuel adjustment", "gst": "GST"}
 
-st.set_page_config(page_title="BillJaano", page_icon=":material/bolt:")
-st.html(STYLE)
+st.set_page_config(page_title="Bill Helpdesk", page_icon=":material/bolt:", layout="wide")
 state = st.session_state
+state.setdefault("cases", {})       # case id -> {"file", "data", "bill", "error", "chat"}
+state.setdefault("uploads", 0)
 
 
-def check_access():
+def shown(value, form=str) -> str:
+    return "Not available" if value is None else form(value)
+
+
+def label(kind: str) -> str:
+    return TYPES.get(kind, kind.replace("_", " ").capitalize())
+
+
+def case_status(case: dict) -> str:
+    return status(case["bill"]) if case["bill"] else FAILED
+
+
+def read_case(file: str, data: bytes) -> dict:
+    case = {"file": file, "data": data, "bill": None, "error": None, "chat": []}
+    try:
+        case["bill"] = read_bill(data, Path(file).stem)
+    except (UnreadableBill, ModelError) as error:
+        case["error"] = str(error)
+    except Exception:   # one bad file must not stop the others
+        case["error"] = "Something went wrong while reading this bill. Please try again."
+    return case
+
+
+def add_cases(files) -> None:
+    new = {}
+    for file in files:
+        data = file.getvalue()
+        case_id = hashlib.sha256(data).hexdigest()[:12]
+        if case_id not in state.cases:
+            new[case_id] = (file.name, data)
+    if not new:
+        return
+    with st.spinner(f"Reading {len(new)} bill{'s' if len(new) > 1 else ''}. Each takes about half a minute."):
+        with ThreadPoolExecutor(WORKERS) as pool:
+            state.cases.update(zip(new, pool.map(lambda item: read_case(*item), new.values())))
+    state.selected = next(iter(new))
+
+
+def case_row(case: dict) -> dict:
+    bill = case["bill"] or Bill()
+    return {"Status": case_status(case), "File": case["file"], "Provider": bill.provider or "-",
+            "Bill month": name(bill.bill_month) if bill.bill_month else "-",
+            "Payable (PKR)": None if bill.payable_within_due_date is None else float(bill.payable_within_due_date),
+            "Due date": bill.due_date}
+
+
+def show_cases() -> None:
+    st.subheader("Cases")
+    first, second, third = st.columns(3)
+    wanted = first.selectbox("Status", [ALL, READY, REVIEW, FAILED])
+    provider = second.selectbox("Provider", [ALL, "KE", "LESCO", "IESCO"])
+    order = third.selectbox("Sort by", ["Newest upload", "Due date", "Amount payable"])
+    rows = [(case_id, case_row(case)) for case_id, case in reversed(state.cases.items())]
+    rows = [(case_id, row) for case_id, row in rows
+            if wanted in (ALL, row["Status"]) and provider in (ALL, row["Provider"])]
+    if order == "Due date":
+        rows.sort(key=lambda item: (item[1]["Due date"] is None, str(item[1]["Due date"])))
+    elif order == "Amount payable":
+        rows.sort(key=lambda item: -(item[1]["Payable (PKR)"] or 0))
+    if not rows:
+        st.info("No case matches these filters.")
+        return
+    picked = st.dataframe([row for _, row in rows], hide_index=True, on_select="rerun", selection_mode="single-row",
+                          key=f"cases_{wanted}_{provider}_{order}_{len(rows)}",
+                          column_config={"Payable (PKR)": st.column_config.NumberColumn(format="localized"),
+                                         "Due date": st.column_config.DateColumn(format="D MMM YYYY")})
+    if picked.selection.rows:
+        state.selected = rows[picked.selection.rows[0]][0]
+    st.caption("Click the box beside a case to open it.")
+
+
+def show_details(bill: Bill) -> None:
+    for column, (title, value) in zip(st.columns(3), (
+            ("Payable by due date", shown(bill.payable_within_due_date, money)),
+            ("Payable after due date", shown(bill.payable_after_due_date, money)),
+            ("Units consumed", shown(bill.units_consumed, num)))):
+        column.metric(title, value)
+    left, right = st.columns(2)
+    left.table({"Bill": {
+        "Provider": shown(bill.provider), "Tariff": shown(bill.tariff),
+        "Sanctioned load": shown(bill.sanctioned_load_kw, lambda v: f"{v} kW"),
+        "Bill month": shown(bill.bill_month, name), "Reading date": shown(bill.reading_date, day),
+        "Issue date": shown(bill.issue_date, day), "Due date": shown(bill.due_date, day)}})
+    right.table({"Amounts": {
+        "Previous reading": shown(bill.previous_reading, lambda v: f"{v:,}"),
+        "Current reading": shown(bill.current_reading, lambda v: f"{v:,}"),
+        "Total charges": shown(bill.total_charges, money), "Total taxes": shown(bill.total_taxes, money),
+        "Current bill": shown(bill.current_bill, money), "Arrears": shown(bill.arrears, money),
+        "Total FPA (separate line)": shown(bill.total_fpa, money)}})
+    for title, lines, empty in (("Charges", bill.charges, "No charge lines are printed."),
+                                ("Taxes", bill.taxes, "The bill prints only a combined tax amount.")):
+        st.markdown(f"**{title}**")
+        if lines:
+            st.table([{"Line on the bill": line.label, "Type": label(line.type), "Amount": money(line.amount)}
+                      for line in lines])
+        else:
+            st.caption(empty)
+    if bill.history:
+        st.markdown("**Units by month**")
+        units = [{"Month": row.month, "Units": float(row.units)} for row in bill.history if row.units is not None]
+        if bill.units_consumed is not None and bill.bill_month:
+            units.append({"Month": bill.bill_month, "Units": float(bill.units_consumed)})
+        st.bar_chart(units, x="Month", y="Units", height=220)
+    with st.expander("Level 1 JSON"):
+        st.json(bill.level1())
+
+
+def show_checks(bill: Bill) -> None:
+    for check in run_checks(bill):
+        icon = ICONS.get(check.result, ":gray[:material/help:]")
+        st.markdown(f"{icon} **{check.name}: {check.result}**  \n{check.detail}")
+    missing = [text for text, value in (("due date", bill.due_date),
+                                        ("amount payable by the due date", bill.payable_within_due_date)) if value is None]
+    if missing:
+        st.warning(f"The {' and '.join(missing)} could not be read, so this case needs review.")
+    st.caption("Differences of up to PKR 1 count as a match. The checks never change the values read from the bill.")
+
+
+def show_questions(case_id: str, case: dict) -> None:
+    with st.form(f"ask_{case_id}", clear_on_submit=True):
+        typed = st.text_input("Customer's question", placeholder="Such as: What happens if I pay late?")
+        common = st.selectbox("Or choose a common question", [text for text, _ in INTENTS.values()], index=None)
+        asked = st.form_submit_button("Get answer", type="primary")
+    question = typed.strip() or common
+    if asked and not question:
+        st.info("Type a question or choose one first.")
+    elif asked:
+        try:
+            with st.spinner("Working out the answer"):
+                case["chat"].insert(0, {"question": question, "answer": answer(case["bill"], question), "draft": None})
+        except ModelError as error:
+            st.error(str(error))
+    for index, item in enumerate(case["chat"]):
+        key = f"{case_id}_{len(case['chat']) - index}"
+        with st.container(border=True):
+            st.markdown(f"**{item['question']}**")
+            st.text(item["answer"])     # plain text, so symbols in an answer are never read as formatting
+            language = st.segmented_control("Reply language", ["English", "Urdu"], default="English", key=f"lang_{key}")
+            if st.button("Draft a reply", key=f"draft_{key}"):
+                try:
+                    with st.spinner("Writing the reply"):
+                        item["draft"] = draft_reply(item["question"], item["answer"], language or "English")
+                        state[f"text_{key}"] = item["draft"]
+                except ModelError as error:
+                    st.error(str(error))
+            if item["draft"]:
+                item["draft"] = st.text_area("Reply (edit before sending)", item["draft"], height=200, key=f"text_{key}")
+                st.caption("Copy the final text with the button at its top right.")
+                st.code(item["draft"], language=None, wrap_lines=True)
+
+
+def show_rules(case_id: str, case: dict) -> None:
+    st.info("For staff only. These official rules are not printed on the bill. They are never used in the answers, "
+            "draft replies or CSV files.")
+    bill = case["bill"]
+    with st.form(f"rules_{case_id}"):
+        question = st.text_input("What do you want to look up?", placeholder="Such as: What is a fuel adjustment?")
+        asked = st.form_submit_button("Find rules")
+    if asked and question.strip():
+        try:
+            with st.spinner("Searching the rules"):
+                case["rules"] = (question.strip(), background(question.strip(), bill.provider, bill.bill_month))
+        except ModelError as error:
+            st.error(str(error))
+    elif asked:
+        st.info("Type a question first.")
+    if not case.get("rules"):
+        return
+    question, found = case["rules"]
+    st.markdown(f"**{question}**")
+    st.text(found.message)
+    if found.explained:
+        st.caption("Written by AI from the rules below. Check the source before relying on it.")
+    for number, clause in enumerate(found.clauses, 1):
+        with st.container(border=True):
+            st.markdown(f"**[{number}] {clause['topic']}**")
+            st.text(clause["text"])
+            page = f", page {clause['page']}" if clause.get("page") else ""
+            st.link_button(f"{clause['document']['title']}{page}", link(clause), icon=":material/open_in_new:")
+
+
+def show_case(case_id: str) -> None:
+    case = state.cases[case_id]
+    current = case_status(case)
+    colour = {READY: "green", REVIEW: "orange"}.get(current, "red")
+    st.subheader(f"{case['file']}  :{colour}-badge[{current}]")
+    picture, work = st.columns([2, 3], gap="large")
+    with picture:
+        try:
+            st.image(open_image(case["data"], Path(case["file"]).stem), width="stretch")
+        except UnreadableBill:
+            st.info("There is no image to show.")
+    with work:
+        if case["error"]:
+            st.error(case["error"])
+            if st.button("Try again"):
+                with st.spinner("Reading the bill again"):
+                    state.cases[case_id] = read_case(case["file"], case["data"])
+                st.rerun()
+            return
+        ask, details, checks, outside = st.tabs(["Questions and reply", "Extracted details", "Bill check", "Background rules"])
+        with ask:
+            show_questions(case_id, case)
+        with details:
+            show_details(case["bill"])
+        with checks:
+            show_checks(case["bill"])
+        with outside:
+            show_rules(case_id, case)
+
+
+def show_generate() -> None:
+    with st.expander("Generate level1.csv and level2.csv from a folder"):
+        st.caption("These are folders on the computer that runs this app. Existing CSV files in the output are replaced.")
+        bills = st.text_input("Folder of bill images")
+        templates = st.text_input("Folder with the CSV templates")
+        output = st.text_input("Output folder", str(Path(__file__).resolve().parent / "output"))
+        if st.button("Generate"):
+            # "Copy as path" in Windows puts quotes around the folder
+            bills, templates, output = (text.strip().strip('"').strip() for text in (bills, templates, output))
+            problems = [f"{label}: " + (f"{folder} does not exist." if folder else "please enter a folder.")
+                        for label, folder in (("Folder of bill images", bills), ("Folder with the CSV templates", templates))
+                        if not folder or not Path(folder).is_dir()]
+            if not output:
+                problems.append("Output folder: please enter a folder.")
+            if problems:
+                for problem in problems:
+                    st.error(problem)
+                return
+            with st.status("Reading the bills", expanded=True) as progress:
+                try:
+                    generate(Path(bills), Path(templates), Path(output), log=st.write)
+                    progress.update(label="Both files are ready", state="complete")
+                except (OSError, ValueError, RuntimeError) as error:
+                    progress.update(label="The files were not generated", state="error")
+                    st.error(str(error))
+
+
+def check_access() -> None:
     """On a public link, ask for the code in APP_PASSWORD, so strangers cannot use the model. Off when it is not set."""
     code = os.environ.get("APP_PASSWORD")
     if not code or state.get("allowed"):
         return
-    st.title("BillJaano")
     typed = st.text_input("Access code", type="password")
     if typed:
         if hmac.compare_digest(typed.encode(), code.encode()):
@@ -57,155 +284,20 @@ def check_access():
     st.stop()
 
 
-def new_bill():
-    state.update(fields=BLANK, chat=[], about=BLANK, photo=None, problem=None, asked=None)
-
-
-def ask(question):
-    state.asked = question
-
-
+st.title("Bill Helpdesk")
 check_access()
-st.html(PICKER, unsafe_allow_javascript=True)
-if "chat" not in state:
-    typed = state.get("fields", BLANK)
-    new_bill()
-    state.fields = state.about = typed
-
-sent = st.chat_input("Ask about the bill, or attach a photo of a new one", accept_file=True,
-                     file_type=["jpg", "jpeg", "png"], submit_mode="disable")
-if sent:
-    state.asked = (sent if isinstance(sent, str) else sent.text).strip() or None
-    if not isinstance(sent, str) and sent.files:
-        # A new photo starts again, so nothing from the last customer is left on screen.
-        photo, question = sent.files[0], state.asked
-        new_bill()
-        state.photo, state.asked = photo.getvalue(), question
-        with st.chat_message("user"):
-            st.image(state.photo, width=220)
-            if question:
-                st.write(question)
-        if is_small(state.photo):
-            state.problem = TOO_SMALL
-        else:
-            with st.chat_message("assistant"), st.spinner("Reading the bill. It might take some time."):
-                try:
-                    state.fields = state.about = extract_bill(state.photo, photo.type).model_dump_json(indent=2)
-                except Exception as error:
-                    state.problem = f"Could not read the bill: {error}"
-        st.rerun()
-
-with st.sidebar:
-    st.title("BillJaano")
-    st.button("New bill", key="new_bill", icon=":material/add:", on_click=new_bill, width="stretch")
-    st.caption("Prototype. Upload only redacted bills: the image is sent to a hosted model.")
-    # Folded away until there is a bill to check.
-    with st.expander("Check the fields", expanded=state.fields != BLANK):
-        text = st.text_area("Correct anything that is wrong, or type the bill in, then press Ctrl+Enter",
-                            key="fields", height=460)
-
-if text != state.about:
-    # Earlier answers used the old figures.
-    if state.chat:
-        st.toast("The fields changed, so earlier answers were cleared.")
-    state.about, state.chat, state.problem = text, [], None
-
-if state.photo:
-    with st.chat_message("user"):
-        st.image(state.photo, width=220)
-if state.problem:
-    with st.chat_message("assistant"):
-        st.error(state.problem)
-
-try:
-    bill = Bill.model_validate(json.loads(text))
-except ValueError as error:
-    st.error(f"Invalid fields: {error}")
-    st.stop()
-
-if bill == Bill():
-    if not state.photo:
-        st.title("Which bill can I help with?")
-        st.write("Attach a photo of an electricity bill below. I check each charge against the official rates, "
-                 "then help you answer the customer's questions.")
-    if state.asked:
-        state.asked = None
-        st.info("Attach a bill photo first, or type the bill in under \"Check the fields\".")
-    st.stop()
-
-bill, judged = fill_protected(bill, TARIFFS)
-bill, doubtful = check_history(bill)
-reasons = input_reasons(bill, judged)
-# If the only problem is that the charges do not add up, still calculate, to show which figures look wrong.
-misread = bool(reasons) and reasons == gap_reasons(bill)
-result = None
-if misread or not reasons:
-    try:
-        result = calculate(bill, tariff_for(bill.billing_month, TARIFFS))
-        reasons = reasons or result_reasons(bill, result)
-    except (TariffNotConfigured, ValueError) as error:
-        reasons.append(str(error))
-# A referred bill can still be discussed once it has been read, but every reply says it is not verified.
-can_ask = not reasons or bool(bill.billing_month and bill.units is not None)
-
-
-def show_bill():
-    month_ok = bool(bill.billing_month) and 1 <= int(bill.billing_month[5:7]) <= 12
-    facts = [bill.company, month_name(bill.billing_month) if month_ok else None,
-             None if bill.units is None else f"{bill.units} units",
-             None if bill.total_payable is None else f"Rs {bill.total_payable:,} to pay"]
-    st.markdown("**" + " · ".join(fact for fact in facts if fact) + "**")
-    if reasons:
-        st.warning("Refer to a person:\n\n" + "\n".join(f"- {r}" for r in reasons))
-    else:
-        st.success("The bill reconciles with the tariff file.")
-    if judged and bill.protected is not None:
-        st.write(f"{'Protected' if bill.protected else 'Not protected'}. {judged}")
-    if doubtful:
-        st.info("Check these months in the history against the photo: " + ", ".join(map(month_name, doubtful))
-                + ". The bill is too large for the units, so a digit may be missing. They are left out of the "
-                  "comparisons until corrected.")
-    if result:
-        with st.expander("Printed and calculated charges", expanded=misread):
-            rows = compare(bill, result)
-            payable = bill.total_payable - bill.arrears
-            rows.append({"charge": "total", "printed": payable, "calculated": result["total"],
-                         "difference": payable - result["total"]})
-            st.table([{k: "blank" if v is None else str(v) for k, v in row.items()} for row in rows])
-            if misread:
-                st.info("Check the rows with a large difference against the photo. Type what the photo shows, not "
-                        "the calculated amount. Also check units, fca_units and sanctioned_load_kw, which the "
-                        "calculation uses.")
-            for note in ("slab_note", "fixed_note", "fca_note", "change_note", "history_note"):
-                if result[note]:
-                    st.write(result[note])
-    if reasons and can_ask:
-        st.caption("You can still ask about this bill. Replies leave out doubtful figures and say that the bill "
-                   "needs checking.")
-
-
-with st.chat_message("assistant"):
-    show_bill()
-
-for question, reply in state.chat:
-    st.chat_message("user").write(question)
-    st.chat_message("assistant").write(reply)
-
-question, state.asked = state.asked, None
-if question:
-    st.chat_message("user").write(question)
-    with st.chat_message("assistant"):
-        if not can_ask:
-            st.info("Fill in the billing month and units under \"Check the fields\" first.")
-        else:
-            try:
-                with st.spinner("Writing and checking the reply"):
-                    reply = explain(question, bill, result, reasons=reasons, earlier=state.chat)
-                st.write(reply)
-                state.chat = [*state.chat, (question, reply)]
-            except Exception as error:
-                st.error(f"Could not draft a reply: {error}")
-elif can_ask and not state.chat:
-    with st.container(horizontal=True):
-        for example in EXAMPLES:
-            st.button(example, on_click=ask, args=(example,))
+files = st.file_uploader("Upload one or more bills (K-Electric, LESCO or IESCO)", type=["png", "jpg", "jpeg"],
+                         accept_multiple_files=True, key=f"files_{state.uploads}",
+                         help="Upload redacted bills only. Images are sent to a hosted AI model.")
+if files:
+    add_cases(files)
+    state.uploads += 1      # empties the upload box, ready for the next bills
+    st.rerun()
+if state.cases:
+    show_cases()
+    st.divider()
+    show_case(state.selected if state.get("selected") in state.cases else next(iter(state.cases)))
+    st.divider()
+else:
+    st.info("Upload bill photos to start. Each one becomes a case with its details, a bill check and answers.")
+show_generate()

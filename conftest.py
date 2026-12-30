@@ -1,12 +1,17 @@
-# This file also lets pytest import the modules in this folder.
+"""Puts the source folder on the import path and stops tests from calling a real model."""
 import pytest
 
-import db
-import explain
+import assistant
+import reader
+import rules
 
 
 @pytest.fixture(autouse=True)
-def no_clauses(monkeypatch):
-    """Clauses are searched with a hosted model, so tests that need them bring their own."""
-    monkeypatch.setattr(db, "address", lambda: None)   # never the real database in .env
-    monkeypatch.setattr(explain, "load_clauses", lambda include_unchecked=False: [])
+def no_model(monkeypatch):
+    def blocked(*args, **kwargs):
+        raise AssertionError("A test tried to call the model")
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    monkeypatch.setattr(reader, "chat", blocked)
+    monkeypatch.setattr(assistant, "chat", blocked)
+    for name in ("chat", "embed", "rerank"):
+        monkeypatch.setattr(rules, name, blocked)

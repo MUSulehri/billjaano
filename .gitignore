@@ -9,3 +9,10 @@ evals/cases/
 *.jpeg
 *.png
 *.pdf
+
+# Readings and results from bills
+.readings/
+output/
+# The challenge package, kept on one computer
+submission/
+submission.zip
