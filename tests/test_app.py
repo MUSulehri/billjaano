@@ -3,7 +3,9 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 import assistant
+import reader
 from bill import build
+from llm import ModelError
 from run import LEVEL2, read_rows
 from tests.samples import SAMPLE, SUMMARY, changed
 from tests.test_run import png, template_files
@@ -27,7 +29,7 @@ def words(app):
 
 def test_the_empty_screen():
     app = open_app()
-    assert not app.exception and "Upload bill photos" in words(app)
+    assert not app.exception and "Upload redacted bills only" in words(app) and "1. Upload" in words(app)
 
 
 def test_cases_details_and_checks():
@@ -40,14 +42,49 @@ def test_cases_details_and_checks():
 
 def test_question_then_draft(monkeypatch):
     app = open_app(build(SAMPLE))
-    app.text_input[0].input("If I don't pay on time, what late payment surcharges will be added?")
-    app.button[0].click().run()
+    app.chat_input[0].set_value("If I don't pay on time, what late payment surcharges will be added?").run()
     assert not app.exception and "PKR 143.03" in words(app)
     monkeypatch.setattr(assistant, "chat", lambda *a, **k: "Dear customer, the first surcharge is PKR 143.03.")
     next(b for b in app.button if b.label == "Draft a reply").click().run()
     assert not app.exception and app.text_area[0].value.startswith("Dear customer")
     app.text_area[0].input("Edited").run()
     assert app.code[0].value == "Edited"
+
+
+def test_common_questions_take_one_click_and_the_newest_is_last():
+    app = open_app(build(SAMPLE))
+    for name in ("Late payment", "Average usage"):
+        next(b for b in app.button if b.label == name).click().run()
+    assert not app.exception and "PKR 143.03" in words(app) and len(app.chat_message) == 4
+    chat = app.session_state["cases"]["0"]["chat"]
+    assert "late payment" in chat[0]["question"] and "average" in chat[1]["question"]
+
+
+def test_a_question_that_fails_is_not_kept(monkeypatch):
+    def busy(*args, **kwargs):
+        raise ModelError("The model is busy")
+    monkeypatch.setattr(assistant, "chat", busy)
+    app = open_app(build(SAMPLE))
+    app.chat_input[0].set_value("Something unusual?").run()
+    assert "busy" in app.error[0].value and app.session_state["cases"]["0"]["chat"] == []
+
+
+def test_the_reason_for_review_is_shown_first():
+    app = open_app(build(changed(SUMMARY, due_date=None)))
+    assert "The due date could not be read." in app.warning[0].value
+    assert not open_app(build(SAMPLE)).warning
+
+
+def test_each_uploaded_bill_is_read_and_kept_in_order(monkeypatch):
+    def read(data, bill_id):
+        if bill_id == "bad":
+            raise reader.UnreadableBill("Too small")
+        return build(SAMPLE)
+    monkeypatch.setattr(reader, "read_bill", read)
+    app = open_app()
+    app.file_uploader[0].upload("good.png", png(), "image/png").upload("bad.png", png(810), "image/png").run()
+    assert not app.exception
+    assert [(c["file"], c["bill"] is None) for c in app.session_state["cases"].values()] == [("good.png", False), ("bad.png", True)]
 
 
 def test_a_failed_bill_shows_the_reason():

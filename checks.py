@@ -8,6 +8,10 @@ from bill import Bill
 MATCH, MISMATCH, UNKNOWN = "Match", "Doesn't match", "Can't check"
 READY, REVIEW = "Ready", "Needs review"
 TOLERANCE = Decimal(1)
+REASONS = {"Units": "The meter readings don't match the units consumed.",
+           "Charges": "The charge lines don't add up to the total charges.",
+           "Taxes": "The tax lines don't add up to the total taxes.",
+           "Current bill": "Charges and taxes don't add up to the current bill."}
 
 
 @dataclass
@@ -15,6 +19,7 @@ class Check:
     name: str
     result: str
     detail: str
+    gap: Optional[Decimal] = None    # set only when the figures do not match
 
 
 def show(value: Decimal) -> str:
@@ -27,7 +32,7 @@ def _compare(name: str, working: str, found: Decimal, label: str, printed: Decim
     if gap <= TOLERANCE:
         return Check(name, MATCH, detail + ".")
     return Check(name, MISMATCH, f"{detail}. The difference is {show(gap)}. Please review it: a value may have been "
-                                 "misread, or a line may be printed elsewhere on the bill.")
+                                 "misread, or a line may be printed elsewhere on the bill.", gap)
 
 
 def _units(bill: Bill) -> Check:
@@ -68,9 +73,20 @@ def run_checks(bill: Bill) -> list[Check]:
             _sum("Taxes", bill.taxes, bill.total_taxes, "total taxes"), _current_bill(bill)]
 
 
+def review_reasons(bill: Bill) -> list[str]:
+    """Why a person should look at this bill, in plain words. Empty when it is ready."""
+    reasons = [f"The {label} could not be read." for label, value in (
+        ("due date", bill.due_date), ("amount payable by the due date", bill.payable_within_due_date)) if value is None]
+    for check in run_checks(bill):
+        if check.result == MISMATCH:
+            unit = f"{show(check.gap)} units" if check.name == "Units" else f"PKR {show(check.gap)}"
+            fpa = " This equals the Total FPA printed separately." if "equals the gap" in check.detail else ""
+            reasons.append(f"{REASONS[check.name]} Difference: {unit}.{fpa}")
+    return reasons
+
+
 def status(bill: Bill) -> str:
-    missing = bill.due_date is None or bill.payable_within_due_date is None
-    return REVIEW if missing or any(c.result == MISMATCH for c in run_checks(bill)) else READY
+    return REVIEW if review_reasons(bill) else READY
 
 
 def reading_problems(bill: Bill) -> list[str]:

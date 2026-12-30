@@ -7,7 +7,7 @@ import rules
 from llm import ModelError
 from tests.test_app import open_app, words
 from bill import build
-from tests.samples import SUMMARY
+from tests.samples import SAMPLE, SUMMARY
 
 SOURCE = Path(__file__).parent.parent
 
@@ -85,9 +85,20 @@ def test_no_rule_and_k_electric(keywords_only, monkeypatch):
     assert rules.background("fuel adjustment", "IESCO", "2026-09").clauses == []
 
 
+def rules_input(app):
+    return next(box for box in app.chat_input if box.placeholder == "Type a question about the rules")
+
+
+def test_k_electric_bills_have_no_rules_chat():
+    app = open_app(build(SAMPLE))
+    assert rules.NOT_COLLECTED in words(app) and len(app.chat_input) == 1
+
+
 def test_the_panel(keywords_only, monkeypatch):
     monkeypatch.setattr(rules, "chat", lambda *a, **k: "It corrects an earlier month. [R1]")
     app = open_app(build(SUMMARY))
-    next(t for t in app.text_input if t.label == "What do you want to look up?").input("What is a fuel adjustment?")
-    next(b for b in app.button if b.label == "Find rules").click().run()
+    for question in ("What is a fuel adjustment?", "What is GST?"):
+        rules_input(app).set_value(question).run()
     assert not app.exception and "It corrects an earlier month. [1]" in words(app) and "never used in the answers" in words(app)
+    case = app.session_state["cases"]["0"]
+    assert len(case["lookups"]) == 2 and case["chat"] == []      # kept apart from the customer's chat

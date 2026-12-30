@@ -1,5 +1,5 @@
 from bill import build
-from checks import MATCH, MISMATCH, READY, REVIEW, UNKNOWN, reading_problems, run_checks, status
+from checks import MATCH, MISMATCH, READY, REVIEW, UNKNOWN, reading_problems, review_reasons, run_checks, status
 from tests.samples import SAMPLE, SUMMARY, changed
 
 
@@ -30,6 +30,12 @@ def test_multiplying_factor_is_applied():
 def test_missing_due_date_or_amount_needs_review():
     assert status(build(changed(SAMPLE, due_date=None))) == REVIEW
     assert status(build(changed(SAMPLE, payable_within_due_date=None))) == REVIEW
+
+
+def test_the_reasons_for_review_are_in_plain_words():
+    assert review_reasons(build(SAMPLE)) == []
+    assert review_reasons(build(changed(SUMMARY, current_bill="2500", due_date=None))) == [
+        "The due date could not be read.", "Charges and taxes don't add up to the current bill. Difference: PKR 100."]
 
 
 def test_separate_fpa_explains_the_gap_without_blaming_anyone():
